@@ -1,0 +1,529 @@
+---
+title: "Storm Surge: Current Method vs. Median of 4 Models"
+author: "NPS Water Vulnerability"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: hide
+editor_options:
+  markdown:
+    wrap: 80
+---
+
+This notebook compares two ways of getting one storm surge change per station
+from the Muis et al. (2023) projections: 10-year return period (RP10) surge,
+SSP5-8.5, change from 1985-2014 to 2021-2050 within each model.
+
+- **Current method** (`calc_storm_surge_exposure()`): leave out CMCC-CM2-VHR4,
+  then take the model with the largest percent change. Its percent change and its
+  change in metres are both reported, so the two current-method maps show the same
+  model at each station.
+- **Median of 4**: the median change of all 4 models, worked out separately in
+  percent and in metres. With 4 models it is the mean of the middle two.
+  `Explore/explore_model_combination_muis.Rmd` compares it with the other options.
+
+Same scope as that notebook: CONUS stations only, with no water supplies and no
+distance or elevation weighting. The input is `storm_surge_RP10_muis_2023.gpkg`,
+the output of `process_storm_surge_data()`. Nothing is written.
+
+# Setup
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+```{css, echo=FALSE}
+/* Wider page, so the 2 x 2 map grid has room */
+.main-container { max-width: 1800px !important; }
+```
+
+```{r}
+library(here)
+library(sf)
+library(tidyverse)
+library(knitr)
+library(leaflet)
+
+options(tigris_use_cache = TRUE)
+```
+
+# Load and filter to CONUS
+
+The CONUS filter is the same as in `explore_model_combination_muis.Rmd`: stations
+within 50 km of the lower 48 states and closer to the US than to Canada, Mexico,
+Cuba or the Bahamas.
+
+```{r}
+stations_path <- here("data", "rapid", "inputs", "storm_surge",
+                      "storm_surge_RP10_muis_2023.gpkg")
+
+stations_all <- st_read(stations_path, quiet = TRUE) |>
+  mutate(across(where(is.numeric), as.numeric))
+
+stations_box <- stations_all |>
+  filter(between(lon, -130, -60), between(lat, 20, 52))
+
+conus <- tigris::states(cb = TRUE, year = 2022, progress_bar = FALSE) |>
+  filter(!STUSPS %in% c("AK", "HI", "PR", "VI", "GU", "MP", "AS")) |>
+  st_union() |>
+  st_transform(5070)
+
+neighbours <- maps::map("world", regions = c("Canada", "Mexico", "Cuba", "Bahamas"),
+                        plot = FALSE, fill = TRUE) |>
+  st_as_sf() |>
+  st_make_valid() |>
+  st_transform(5070)
+
+station_points <- stations_box |>
+  distinct(station_idx, .keep_all = TRUE) |>
+  select(station_idx, lat, lon) |>
+  st_transform(5070)
+
+station_points$dist_us_m <- as.numeric(st_distance(station_points, conus))
+station_points$dist_neighbour_m <- apply(st_distance(station_points, neighbours), 1, min)
+
+conus_idx <- station_points |>
+  filter(dist_us_m <= 50000, dist_us_m < dist_neighbour_m) |>
+  pull(station_idx)
+
+surge <- stations_all |>
+  st_drop_geometry() |>
+  filter(station_idx %in% conus_idx) |>
+  select(station_idx, model, lat, lon, reference_mean, future_mean) |>
+  mutate(abs_change = future_mean - reference_mean,
+         pct_change = abs_change / reference_mean * 100)
+```
+
+# The two methods
+
+```{r}
+# Current method: as in calc_storm_surge_exposure(), before the distance and
+# elevation weight
+current <- surge |>
+  filter(model != "CMCC-CM2-VHR4") |>
+  group_by(station_idx) |>
+  slice_max(pct_change, n = 1, with_ties = FALSE) |>
+  ungroup() |>
+  transmute(station_idx,
+            current_model = model,
+            current_pct = pct_change,
+            current_m = abs_change,
+            current_baseline_m = reference_mean)
+
+median_4 <- surge |>
+  group_by(station_idx, lat, lon) |>
+  summarize(median_pct = median(pct_change),
+            median_m = median(abs_change),
+            baseline_m = median(reference_mean),
+            .groups = "drop")
+
+compare <- median_4 |>
+  left_join(current, by = "station_idx")
+
+compare |>
+  summarize(
+    across(c(current_pct, median_pct, current_m, median_m),
+           list(min = min, median = median, p90 = ~ quantile(.x, 0.9), max = max,
+                `share > 0` = ~ mean(.x > 0)),
+           .names = "{.col}__{.fn}")
+  ) |>
+  pivot_longer(everything(), names_to = c("column", "stat"), names_sep = "__") |>
+  pivot_wider(names_from = stat, values_from = value) |>
+  mutate(column = recode(column,
+                         current_pct = "Current, %",
+                         median_pct = "Median of 4, %",
+                         current_m = "Current, m",
+                         median_m = "Median of 4, m")) |>
+  kable(digits = 3, caption = paste("Change in RP10 surge across", nrow(compare),
+                                    "CONUS stations"))
+```
+
+```{r}
+compare |>
+  summarize(
+    `rho, current vs median (%)` = cor(current_pct, median_pct, method = "spearman"),
+    `rho, current vs median (m)` = cor(current_m, median_m, method = "spearman"),
+    `rho, % vs m (current)` = cor(current_pct, current_m, method = "spearman"),
+    `rho, % vs m (median)` = cor(median_pct, median_m, method = "spearman")
+  ) |>
+  kable(digits = 2, caption = "Spearman rank correlations")
+```
+
+# Maps
+
+The four maps move together: pan or zoom one and the others follow. Each column
+shares one colour scale, so the two rows can be compared directly. Red is an
+increase and blue a decrease. The scales stop at the 98th percentile of the
+column's values (either sign); stations beyond that get the end colour. Click a
+station for its exact values.
+
+```{r}
+# Symmetric colour cap for a column: 98th percentile of |value| over both methods
+colour_cap <- function(x) unname(quantile(abs(x), 0.98))
+
+cap_pct <- colour_cap(c(compare$current_pct, compare$median_pct))
+cap_m <- colour_cap(c(compare$current_m, compare$median_m))
+
+popups <- with(compare, paste0(
+  "<b>Station ", station_idx, "</b><br>",
+  "Baseline RP10 (median of 4): ", sprintf("%.3f", baseline_m), " m<br>",
+  "<b>Current</b> (", current_model, "): ",
+  sprintf("%+.1f", current_pct), "%, ", sprintf("%+.3f", current_m), " m<br>",
+  "<b>Median of 4</b>: ",
+  sprintf("%+.1f", median_pct), "%, ", sprintf("%+.3f", median_m), " m"
+))
+
+surge_map <- function(values, cap, title, units) {
+  pal <- colorNumeric("RdBu", domain = c(-cap, cap), reverse = TRUE)
+  # Leaflet lists numeric legends low to high going down. Building the legend
+  # from the reversed palette and flipping the labels puts increases on top.
+  legend_pal <- colorNumeric("RdBu", domain = c(-cap, cap))
+  # Quarter-step zoom, so the initial view can fit CONUS closely
+  leaflet(compare, height = 450,
+          options = leafletOptions(zoomSnap = 0.25, zoomDelta = 0.5)) |>
+    addProviderTiles(providers$Esri.WorldGrayCanvas) |>
+    addCircleMarkers(
+      lng = ~lon, lat = ~lat,
+      radius = 4, stroke = TRUE, weight = 0.5, color = "grey30",
+      fillColor = pal(pmin(pmax(values, -cap), cap)), fillOpacity = 0.9,
+      popup = popups
+    ) |>
+    addLegend("bottomright", pal = legend_pal, values = c(-cap, cap),
+              title = units, opacity = 0.9,
+              labFormat = labelFormat(transform = function(x) sort(x, decreasing = TRUE))) |>
+    addControl(paste0("<b>", title, "</b>"), position = "topright") |>
+    # Extra room east of Florida for the legend
+    fitBounds(-125, 24, -62, 49.5)
+}
+
+leafsync::sync(
+  surge_map(compare$current_pct, cap_pct, "Current method", "change (%)"),
+  surge_map(compare$current_m, cap_m, "Current method", "change (m)"),
+  surge_map(compare$median_pct, cap_pct, "Median of 4", "change (%)"),
+  surge_map(compare$median_m, cap_m, "Median of 4", "change (m)"),
+  ncol = 2
+)
+```
+
+# Distributions
+
+The raw values (not normalized), in the same 2 × 2 layout as the maps. Each
+column shares an x-axis, so the two methods can be compared directly. The
+dashed line is no change. A few stations with very large changes are left off
+the plots so the bulk of the distribution stays readable; the caption gives the
+cut-off and the table below uses every station.
+
+```{r}
+dist_long <- compare |>
+  transmute(
+    station_idx,
+    `Current method|Percent change (%)` = current_pct,
+    `Current method|Change in metres (m)` = current_m,
+    `Median of 4|Percent change (%)` = median_pct,
+    `Median of 4|Change in metres (m)` = median_m
+  ) |>
+  pivot_longer(-station_idx, names_to = c("method", "unit"), names_sep = "\\|",
+               values_to = "value") |>
+  mutate(unit = factor(unit, c("Percent change (%)", "Change in metres (m)")))
+
+# Plot cut-off per unit: the 99th percentile of |value| over both methods
+plot_cap <- dist_long |>
+  group_by(unit) |>
+  summarize(cap = quantile(abs(value), 0.99), .groups = "drop")
+
+dist_plot <- dist_long |>
+  left_join(plot_cap, by = "unit") |>
+  filter(abs(value) <= cap)
+
+n_cut <- dist_long |>
+  left_join(plot_cap, by = "unit") |>
+  filter(abs(value) > cap) |>
+  count(method, unit)
+```
+
+```{r, fig.width = 11, fig.height = 7}
+ggplot(dist_plot, aes(value)) +
+  geom_histogram(bins = 40, fill = "#4C78A8", colour = "white", linewidth = 0.2) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey30") +
+  facet_grid(method ~ unit, scales = "free_x") +
+  theme_minimal(base_size = 11) +
+  labs(title = "Change in RP10 storm surge, CONUS stations",
+       subtitle = "Dashed line: no change",
+       caption = paste0("Not shown: stations beyond the 99th percentile of |change| (",
+                        sprintf("%.1f", plot_cap$cap[1]), "% and ",
+                        sprintf("%.3f", plot_cap$cap[2]), " m); ",
+                        sum(n_cut$n), " station values in all."),
+       x = NULL, y = "Stations")
+```
+
+```{r}
+dist_long |>
+  group_by(method, unit) |>
+  summarize(
+    median = median(value),
+    IQR = IQR(value),
+    SD = sd(value),
+    `p05-p95 range` = quantile(value, 0.95) - quantile(value, 0.05),
+    max = max(value),
+    `share decreasing` = mean(value < 0),
+    .groups = "drop"
+  ) |>
+  kable(digits = 3, caption = "Spread of the raw values, all stations")
+```
+
+The median of 4 is the tighter method in both units, and it is centred near
+zero. In metres its interquartile range is about half the current method's
+(0.031 m against 0.063 m), and its largest value is a third (0.165 m against
+0.498 m). The current method takes the highest of three models, so it moves the
+whole distribution up: only 8% of stations show a decrease, against 29% under
+the median of 4.
+
+# Percent vs. metres: how the ranks change
+
+The two units don't rank stations the same way under either method. Percent
+change divides each station's rise by its own baseline, and the baselines
+differ, so a station with a low baseline climbs the percent ranking. Shift
+below is the station's percentile rank under percent change minus its rank in
+metres. A positive shift means percent change ranks it higher.
+
+```{r}
+# Baseline for each method: the chosen model's for the current method, the
+# median of 4 models' for the median
+rank_shift <- bind_rows(
+  compare |>
+    transmute(station_idx, lat, lon, method = "Current method",
+              model = current_model, baseline_m = current_baseline_m,
+              pct = current_pct, m = current_m),
+  compare |>
+    transmute(station_idx, lat, lon, method = "Median of 4",
+              model = "", baseline_m,
+              pct = median_pct, m = median_m)
+) |>
+  group_by(method) |>
+  mutate(rank_pct = percent_rank(pct) * 100,
+         rank_m = percent_rank(m) * 100,
+         shift = rank_pct - rank_m,
+         top_pct = rank(-pct, ties.method = "first") <= round(n() * 0.1),
+         top_m = rank(-m, ties.method = "first") <= round(n() * 0.1)) |>
+  ungroup()
+
+rank_shift |>
+  group_by(method) |>
+  summarize(
+    `rho, % vs m` = cor(pct, m, method = "spearman"),
+    `same rank position` = sum(rank(pct, ties.method = "first") ==
+                                 rank(m, ties.method = "first")),
+    `median |shift| (pts)` = median(abs(shift)),
+    `share moving > 10 pts` = mean(abs(shift) > 10),
+    `share moving > 20 pts` = mean(abs(shift) > 20),
+    `largest |shift| (pts)` = max(abs(shift)),
+    `top 10% in both units` = paste(sum(top_pct & top_m), "of", sum(top_pct))
+  ) |>
+  kable(digits = 2, caption = paste("Rank changes between percent and metres,",
+                                    nrow(compare), "CONUS stations"))
+```
+
+```{r, fig.width = 11, fig.height = 5}
+ggplot(rank_shift, aes(rank_m, rank_pct, colour = baseline_m)) +
+  geom_abline(slope = 1, intercept = 0, colour = "grey60", linetype = "dashed") +
+  geom_point(size = 1.3, alpha = 0.8) +
+  scale_colour_viridis_c(option = "mako", direction = -1, end = 0.9) +
+  facet_wrap(~method) +
+  coord_equal() +
+  theme_minimal(base_size = 11) +
+  labs(title = "Percentile rank in metres vs. in percent",
+       subtitle = "Above the dashed line, percent change ranks the station higher",
+       x = "Percentile rank, change in metres",
+       y = "Percentile rank, percent change",
+       colour = "Baseline\nRP10 (m)")
+```
+
+The stations that move most between the two units:
+
+```{r}
+rank_shift |>
+  group_by(method) |>
+  slice_max(abs(shift), n = 5, with_ties = FALSE) |>
+  ungroup() |>
+  transmute(method, station_idx, model, `baseline (m)` = baseline_m,
+            `change (m)` = m, `change (%)` = pct,
+            `rank in m` = rank_m, `rank in %` = rank_pct, shift) |>
+  kable(digits = c(0, 0, 0, 3, 3, 1, 0, 0, 0),
+        caption = "Largest rank shifts from metres to percent (model is the one the current method used)")
+```
+
+Where the shifts happen. The two maps move together. Red means percent change
+ranks the station higher than metres does; blue means lower.
+
+```{r}
+shift_cap <- unname(quantile(abs(rank_shift$shift), 0.98))
+
+shift_map <- function(which_method) {
+  d <- filter(rank_shift, method == which_method)
+  pal <- colorNumeric("RdBu", domain = c(-shift_cap, shift_cap), reverse = TRUE)
+  legend_pal <- colorNumeric("RdBu", domain = c(-shift_cap, shift_cap))
+  shift_popups <- with(d, paste0(
+    "<b>Station ", station_idx, "</b><br>",
+    if_else(model == "", "", paste0("Model: ", model, "<br>")),
+    "Baseline RP10: ", sprintf("%.3f", baseline_m), " m<br>",
+    "Change: ", sprintf("%+.3f", m), " m, ", sprintf("%+.1f", pct), "%<br>",
+    "Rank: ", round(rank_m), " in m, ", round(rank_pct), " in %<br>",
+    "Shift: ", sprintf("%+.0f", shift), " pts"
+  ))
+  leaflet(d, height = 450,
+          options = leafletOptions(zoomSnap = 0.25, zoomDelta = 0.5)) |>
+    addProviderTiles(providers$Esri.WorldGrayCanvas) |>
+    addCircleMarkers(
+      lng = ~lon, lat = ~lat,
+      radius = 4, stroke = TRUE, weight = 0.5, color = "grey30",
+      fillColor = pal(pmin(pmax(d$shift, -shift_cap), shift_cap)), fillOpacity = 0.9,
+      popup = shift_popups
+    ) |>
+    addLegend("bottomright", pal = legend_pal, values = c(-shift_cap, shift_cap),
+              title = "Rank shift<br>(% minus m, pts)", opacity = 0.9,
+              labFormat = labelFormat(transform = function(x) sort(x, decreasing = TRUE))) |>
+    addControl(paste0("<b>", which_method, "</b>"), position = "topright") |>
+    fitBounds(-125, 24, -62, 49.5)
+}
+
+leafsync::sync(
+  shift_map("Current method"),
+  shift_map("Median of 4"),
+  ncol = 2
+)
+```
+
+Low-baseline stations move up the percent ranking under both methods, which is
+the problem with percent change described in
+`explore_model_combination_muis.Rmd`. The largest movers are all in southeast
+Florida (Palm Beach to Miami) and the Florida Keys, where the narrow shelf keeps
+the 10-year surge near 0.2 m. A rise of 2-3 cm there is a 10% increase. The median of 4 depends less on the unit
+across the whole ranking: fewer stations move, and they move less. At the very
+top it is the other way round: the current method keeps more of its top 10% in
+both units. Either way, the two units aren't interchangeable, so the indicator
+should commit to one, and metres fits the argument that a higher surge means
+higher exposure.
+
+# The case for the median of 4
+
+**Recommendation:** score storm surge exposure as the **median change of all 4
+models, in metres** (2021-2050 minus 1985-2014, RP10). This replaces the current
+method, which leaves out CMCC-CM2-VHR4 and takes the largest percent change of
+the other three. The numbers below come from this notebook and
+`explore_model_combination_muis.Rmd` (606 CONUS stations, no weighting).
+
+## 1. With 4 models, the largest change is one model's projection, not a high-end estimate
+
+The other climate indicators take a high-end value: the flood indicator uses the
+projection nearest the 90th percentile of 75. That works because 75 projections
+describe a distribution. With 3 models there is no distribution to take a
+percentile of, so the largest value is simply one model's projection:
+
+- EC-Earth3P-HR supplies the current method's value at 59-61% of stations.
+- With all 4 models, CMCC-CM2-VHR4 would supply it at 65%.
+
+So the current method mostly reports EC-Earth3P-HR's projection, and which
+model it reports changes from station to station.
+
+## 2. The models disagree on the direction of change, and the median reflects that
+
+- All 4 models project an increase at only 39 of 606 stations, and 41% of
+  stations are split 2-2.
+- EC-Earth3P-HR mostly projects increases (71% of stations). Both HadGEM3 models
+  mostly project decreases (only 39% and 41% of stations increase).
+- Muis et al. (2023) also find no clear majority for the Gulf Coast.
+
+Taking the largest model hides that disagreement: the current method shows an
+increase at 92% of stations, a picture none of the four models gives on its
+own. The median of 4 shows an increase at 69% and a decrease at 29%, which is in
+line with how split the models are.
+
+## 3. It is what the data's authors recommend
+
+- The paper bases its results on the ensemble median, because "with such a small
+  ensemble, mean values are easily distorted by outliers".
+- Checked against the ERA5 reanalysis, "the ensemble median shows a better
+  overall agreement with ERA5 than the individual models".
+- The Copernicus product guide likewise says the ensemble median has a smaller
+  bias than individual models, and offers it as a standard product.
+
+## 4. It handles CMCC-CM2-VHR4 without leaving it out
+
+CMCC-CM2-VHR4 runs high: its median change across CONUS is +16.5%, against -1.7
+to +3.8% for the others. On the Pacific coast it projects an increase at every
+station, with a median of +0.23 m against about zero for the rest. The current
+method handles this by dropping the model, which is a judgement call we would
+have to defend; the paper keeps it. A median of 4 is the mean of the middle two
+values, so the single highest model never sets the result. CMCC-CM2-VHR4 stays
+in, but it can't dominate.
+
+## 5. It is the most central option and the least extreme
+
+- Of the five options compared, the median of 4 agrees best with the others
+  overall: rank correlation 0.63-0.77 with A, B and E, and the highest of any
+  option with C.
+- Its values are tighter. In metres its interquartile range is about half the
+  current method's (0.031 m against 0.063 m), and its largest value is about a
+  third (0.165 m against 0.498 m).
+- It is centred near zero, which matches the paper's finding that the projected
+  changes are small: under the median of 4 the change is under 5 cm at 90% of
+  stations.
+
+## 6. Metres, not percent
+
+Percent change divides each station's rise by its own baseline, so a low
+baseline makes a small rise look large. A station with a low 10-year surge and a
+moderate rise still has a lower surge than a station with a high baseline and the
+same rise, so it shouldn't rank higher. Percent change ranks it higher:
+
+- Under the current method, the third of stations with the lowest baselines
+  gains 14 percentile points on average when switching from metres to percent,
+  and the highest third loses 13. Under the median of 4 the shifts are 6 and 4.
+- The largest movers are in southeast Florida and the Florida Keys, where the
+  10-year surge is about 0.2 m, with southern California next. One station goes
+  from the 36th percentile in metres to the 82nd in percent on a rise of 2.5 cm.
+
+Under the median of 4 the unit matters less across the whole ranking (rank
+correlation 0.95, 7% of stations moving more than 20 points), but the two units
+still share only 40 of their 61 top-10% stations. So we should choose one unit.
+Metres follows the argument that a higher surge means higher exposure, and it
+is also the column the app already scores (`raw_surge_change_max`).
+
+## What we give up
+
+- **A high-end value.** The median is a central estimate, unlike the flood
+  indicator's high-end one. If the group wants a high-end value for consistency,
+  the closest option is the largest of 3 models weighted by model agreement
+  (option B). But it ranks stations almost exactly as the current method does
+  (rank correlation 0.93-0.94), so it carries the same dependence on
+  EC-Earth3P-HR and still needs CMCC-CM2-VHR4 left out.
+- **A strong signal.** Under any method the projected changes are small, and the
+  data's authors say they are small compared to model bias, decadal
+  variability and statistical uncertainty. The median of 4 doesn't hide that,
+  and the method text should say it.
+
+## Still to decide
+
+- **Decreases.** About 29% of stations decrease under the median of 4. Min-max
+  scaling puts 0 at the largest decrease, so a station with no change would score
+  about 0.31. Either set decreases to 0 before scaling or keep them.
+- **Confidence bounds.** The upper bounds in the processed data are unusable
+  (median 3.1 m, largest 470 m), so the uncertainty of the fit can't be shown
+  per station yet.
+- The distance and elevation weight is a separate decision and was left out
+  here.
+
+## If agreed, what changes
+
+- `calc_storm_surge_exposure()`:
+  - drop the CMCC-CM2-VHR4 filter and the `slice_max()`;
+  - take the median of `future_mean - reference_mean` across the 4 models;
+  - return one change-in-metres column instead of the two `_max` columns.
+- `app_data_prep.Rmd` and the app: point at the new column and update the labels
+  (`app.R` still says "RP100 ... per unit distance to coast").
+- Golden tests for `calc_storm_surge_exposure`: regenerate them, noting this
+  method change as the reason.
+- `Explore/explore_updated_storm_surge.Rmd`: its worst-case and CMCC-exclusion
+  reasoning is replaced by this notebook.
