@@ -125,7 +125,7 @@ indicator_registry <- tribble(
   # Sea level rise
   "exp_inundation_slr",                   "raw_pct_point_change",                         "inundation_exposure",                 "Exposure",    "Sea Level Rise",
   "exp_swi",                              "raw_swi_migration",                            "swi_exposure",                        "Exposure",    "Sea Level Rise",
-  "exp_storm_surge",                      "raw_surge_change_max",                         "storm_surge_exposure",                "Exposure",    "Sea Level Rise",
+  "exp_storm_surge",                      "raw_surge_change_m",                           "storm_surge_exposure",                "Exposure",    "Sea Level Rise",
 
   # Fire
   "exp_fire_prob_change",                 "raw_fire_prob_change_p90",                     "fire_exposure",                       "Exposure",    "Wildfire",

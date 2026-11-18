@@ -3,10 +3,12 @@
 #' @description
 #' Gives each coastal water supply the projected change in the 10-year
 #' return period storm surge at its nearest station in the Muis et al. (2023)
-#' CMIP6 dataset: future (2021-2050) minus reference (1985-2014), in meters
-#' and percent. At each station the worst-case model (the largest percent
-#' change) is used; CMCC-CM2-VHR4 is left out because its results are
-#' spurious.
+#' CMIP6 dataset: future (2021-2050) minus reference (1985-2014), in meters.
+#' At each station the change is the median of the 4 models
+#' (CMCC-CM2-VHR4, EC-Earth3P-HR, HadGEM3-GC31-HM and HadGEM3-GC31-HM-SST),
+#' as the paper and the Copernicus product recommend for this ensemble. A
+#' median of 4 never uses the single highest model, so no model sets the
+#' result by itself.
 #'
 #' The change is then multiplied by a weight for how close the supply is to
 #' the coast and how low it is:
@@ -20,9 +22,9 @@
 #' and has data.
 #'
 #' Supplies more than 50 km from the coast, or more than 50 km from the
-#' nearest station, get `NA`. See `Explore/explore_updated_storm_surge.Rmd`
-#' in `nps_water_vulnerability` for the reasoning behind the worst-case
-#' choice, the model exclusion and the weights.
+#' nearest station, get `NA`. See `Explore/explore_model_combination_muis.Rmd`
+#' and `Explore/explore_current_vs_median_muis.Rmd` for the choice of the
+#' median, and `Explore/explore_updated_storm_surge.Rmd` for the weights.
 #'
 #' Source: Muis et al. (2023), "Global Projections of Storm Surges Using
 #' High-Resolution CMIP6 Climate Models", Earth's Future.
@@ -69,10 +71,9 @@
 #'
 #' @return A tibble, one row per water supply, with `wsd_source_id`,
 #'   `park_unit`, `park_name`, `coast_elev_m` and:
-#'   * `raw_surge_change_max`: the weighted change in surge (meters),
+#'   * `raw_surge_change_m`: the weighted median change in surge (meters),
 #'     floored at 0;
-#'   * `raw_surge_pct_change_max`: the weighted percent change, floored at 0;
-#'   * `norm_*` and `rank_*` versions of both from
+#'   * `norm_surge_change_m` and `rank_surge_change_m`, from
 #'     [add_standardized_indicators()]. A larger increase gets a higher score.
 #' @export
 #' @seealso [process_storm_surge_data()] and [process_coastal_geometry()],
@@ -118,16 +119,18 @@ calc_storm_surge_exposure <- function(water_supplies,
     storm_surge_stations <- sf::st_read(storm_surge_stations, quiet = TRUE)
   }
   
-  # Prepare the storm surge data for indicator calculation
-  prepped_stations <- storm_surge_stations |>
-    # Removing CMCC-CM2-VHR4 model since it has spurious results. 
-    dplyr::filter(!grepl("CMCC-CM2-VHR4", model)) |> 
+  # Median change across the 4 models at each station, in meters
+  station_change <- storm_surge_stations |>
+    sf::st_drop_geometry() |>
     dplyr::group_by(station_idx) |>
-    dplyr::mutate(raw_surge_change_max = future_mean - reference_mean,
-           raw_surge_pct_change_max = ((future_mean - reference_mean) / reference_mean) * 100) |>
-    dplyr::slice_max(raw_surge_pct_change_max, n = 1, with_ties = FALSE) |>
-    dplyr::ungroup() |>
-    dplyr::select(station_idx, model, raw_surge_change_max, raw_surge_pct_change_max, lat, lon)
+    dplyr::summarize(raw_surge_change_m = stats::median(future_mean - reference_mean),
+                     .groups = "drop")
+
+  # One point per station, with its median change
+  prepped_stations <- storm_surge_stations |>
+    dplyr::distinct(station_idx, .keep_all = TRUE) |>
+    dplyr::select(station_idx) |>
+    dplyr::inner_join(station_change, by = "station_idx")
   
   # Load coastal site geometries if a file path was supplied
   if (is.character(coast_geometry)) {
@@ -160,13 +163,12 @@ calc_storm_surge_exposure <- function(water_supplies,
     sf::st_drop_geometry() |>
     dplyr::select(wsd_source_id, park_unit, park_name, coast_dist_m, coast_elev_m) |>
     dplyr::mutate(
-      raw_surge_change_max = stations_proj$raw_surge_change_max[nn_idx],
-      raw_surge_pct_change_max = stations_proj$raw_surge_pct_change_max[nn_idx],
+      raw_surge_change_m = stations_proj$raw_surge_change_m[nn_idx],
       nn_dist_m = nn_dist_m
     ) |>
     # Supplies >50 km from the nearest surge station receive NA
-    dplyr::mutate(dplyr::across(c(raw_surge_change_max, raw_surge_pct_change_max),
-                                ~ dplyr::if_else(nn_dist_m > 50000, NA_real_, .x))) |>
+    dplyr::mutate(raw_surge_change_m = dplyr::if_else(nn_dist_m > 50000, NA_real_,
+                                                      raw_surge_change_m)) |>
     dplyr::select(-nn_dist_m)
 
   if (verbose) {message("Expanding to all water supplies and applying distance/elevation weighting...")}
@@ -183,19 +185,16 @@ calc_storm_surge_exposure <- function(water_supplies,
       elev_weight = 1 - pmin(coast_elev_m / 10, 1),
       # Joint weight: RMS blend to compensate for potential 0s from LECZ cap.
       joint_weight = sqrt((dist_weight^2 + elev_weight^2) / 2),
-      raw_surge_change_max = raw_surge_change_max * joint_weight,
-      raw_surge_pct_change_max = raw_surge_pct_change_max * joint_weight,
+      raw_surge_change_m = raw_surge_change_m * joint_weight,
       # Floor decreases at 0 (no added exposure); NA (no data) stays NA
-      dplyr::across(c(raw_surge_change_max, raw_surge_pct_change_max),
-                    ~ pmax(.x, 0))) |>
+      raw_surge_change_m = pmax(raw_surge_change_m, 0)) |>
     dplyr::select(-c(coast_dist_m, dist_weight, elev_weight, joint_weight))
   
   if (verbose) {message("Standardizing indicators to 0-1...")}
 
   # Standardize all indicators to 0-1
   final_results <- results |>
-    add_standardized_indicators("raw_surge_change_max", invert = FALSE) |>
-    add_standardized_indicators("raw_surge_pct_change_max", invert = FALSE)
+    add_standardized_indicators("raw_surge_change_m", invert = FALSE)
   
   # Save results
   if (save) {
