@@ -406,6 +406,155 @@ both units. Either way, the two units aren't interchangeable, so the indicator
 should commit to one, and metres fits the argument that a higher surge means
 higher exposure.
 
+# Current method vs. median of 4: how the station ranks change
+
+The section above compares units within each method. This one compares the
+methods, station by station, with no water supplies. The main comparison is in
+metres for both, since the app scores the current method's change in metres
+(`raw_surge_change_max`), so it isolates the change of method. The second row
+of the summary is the full switch, from the current method's percent change to
+the median in metres. Shift is the station's percentile rank under the median
+minus its rank under the current method; positive means the median ranks it
+higher.
+
+```{r}
+method_shift <- compare |>
+  mutate(region = case_when(
+           lon < -115 ~ "Pacific",
+           lat < 31 & (lon < -82 | (lon < -80.9 & lat < 27)) ~ "Gulf",
+           TRUE ~ "Atlantic"),
+         rank_current_m = percent_rank(current_m) * 100,
+         rank_current_pct = percent_rank(current_pct) * 100,
+         rank_median_m = percent_rank(median_m) * 100,
+         shift = rank_median_m - rank_current_m,
+         shift_from_pct = rank_median_m - rank_current_pct,
+         top_current_m = rank(-current_m, ties.method = "first") <= round(n() * 0.1),
+         top_current_pct = rank(-current_pct, ties.method = "first") <= round(n() * 0.1),
+         top_median_m = rank(-median_m, ties.method = "first") <= round(n() * 0.1))
+
+summarize_shift <- function(d, from, rank_from, shift_col, top_from) {
+  d |>
+    summarize(
+      comparison = from,
+      rho = cor({{ rank_from }}, rank_median_m, method = "spearman"),
+      `median |shift| (pts)` = median(abs({{ shift_col }})),
+      `share moving > 10 pts` = mean(abs({{ shift_col }}) > 10),
+      `share moving > 20 pts` = mean(abs({{ shift_col }}) > 20),
+      `share moving > 40 pts` = mean(abs({{ shift_col }}) > 40),
+      `largest |shift| (pts)` = max(abs({{ shift_col }})),
+      `top 10% kept` = paste(sum({{ top_from }} & top_median_m), "of", sum({{ top_from }}))
+    )
+}
+
+bind_rows(
+  summarize_shift(method_shift, "Current (m) to median (m)",
+                  rank_current_m, shift, top_current_m),
+  summarize_shift(method_shift, "Current (%) to median (m)",
+                  rank_current_pct, shift_from_pct, top_current_pct)
+) |>
+  kable(digits = 2, caption = paste("Rank changes between methods,", nrow(compare),
+                                    "CONUS stations"))
+```
+
+By region, and by the model the current method picked:
+
+```{r}
+method_shift |>
+  group_by(region) |>
+  summarize(stations = n(),
+            `mean shift (pts)` = mean(shift),
+            `share moving > 20 pts` = mean(abs(shift) > 20),
+            `top 10%, current (m)` = sum(top_current_m),
+            `top 10%, median (m)` = sum(top_median_m)) |>
+  kable(digits = 2, caption = "Rank shift by region (metres to metres)")
+
+method_shift |>
+  group_by(`current method's model` = current_model) |>
+  summarize(stations = n(),
+            `mean shift (pts)` = mean(shift),
+            `share moving > 20 pts` = mean(abs(shift) > 20),
+            `top 10%, current (m)` = sum(top_current_m),
+            `top 10%, median (m)` = sum(top_median_m)) |>
+  kable(digits = 2, caption = "Rank shift by the model the current method used")
+```
+
+```{r, fig.width = 7, fig.height = 6}
+ggplot(method_shift, aes(rank_current_m, rank_median_m, colour = current_model)) +
+  geom_abline(slope = 1, intercept = 0, colour = "grey60", linetype = "dashed") +
+  geom_point(size = 1.3, alpha = 0.8) +
+  scale_colour_brewer(palette = "Dark2") +
+  coord_equal() +
+  theme_minimal(base_size = 11) +
+  labs(title = "Percentile rank under the current method vs. the median of 4 (metres)",
+       subtitle = "Above the dashed line, the median ranks the station higher",
+       x = "Percentile rank, current method (m)",
+       y = "Percentile rank, median of 4 (m)",
+       colour = "Current method's\nmodel")
+```
+
+The stations that move most, in each direction:
+
+```{r}
+bind_rows(
+  slice_max(method_shift, shift, n = 5, with_ties = FALSE),
+  slice_min(method_shift, shift, n = 5, with_ties = FALSE)
+) |>
+  transmute(station_idx, region, lat, lon, `current model` = current_model,
+            `current (m)` = current_m, `median (m)` = median_m,
+            `rank, current` = rank_current_m, `rank, median` = rank_median_m, shift) |>
+  kable(digits = c(0, 0, 2, 2, 0, 3, 3, 0, 0, 0),
+        caption = "Largest rank shifts from the current method to the median of 4 (metres)")
+```
+
+Where the shifts happen. Red means the median ranks the station higher than the
+current method does; blue means lower.
+
+```{r}
+method_cap <- unname(quantile(abs(method_shift$shift), 0.98))
+method_pal <- colorNumeric("RdBu", domain = c(-method_cap, method_cap), reverse = TRUE)
+method_legend_pal <- colorNumeric("RdBu", domain = c(-method_cap, method_cap))
+
+leaflet(method_shift, height = 550,
+        options = leafletOptions(zoomSnap = 0.25, zoomDelta = 0.5)) |>
+  addProviderTiles(providers$Esri.WorldGrayCanvas) |>
+  addCircleMarkers(
+    lng = ~lon, lat = ~lat,
+    radius = 4, stroke = TRUE, weight = 0.5, color = "grey30",
+    fillColor = ~method_pal(pmin(pmax(shift, -method_cap), method_cap)),
+    fillOpacity = 0.9,
+    popup = ~paste0(
+      "<b>Station ", station_idx, "</b><br>",
+      "Current: ", sprintf("%+.3f", current_m), " m (", current_model, ")<br>",
+      "Median of 4: ", sprintf("%+.3f", median_m), " m<br>",
+      "Rank: ", round(rank_current_m), " current, ", round(rank_median_m), " median<br>",
+      "Shift: ", sprintf("%+.0f", shift), " pts")
+  ) |>
+  addLegend("bottomright", pal = method_legend_pal, values = c(-method_cap, method_cap),
+            title = "Rank shift<br>(median minus<br>current, pts)", opacity = 0.9,
+            labFormat = labelFormat(transform = function(x) sort(x, decreasing = TRUE))) |>
+  fitBounds(-125, 24, -62, 49.5)
+```
+
+The switch changes the station ranking a lot. The rank correlation is 0.63, the
+median station moves 17 points, 42% move more than 20 points, and only 27 of the
+current top 61 stay in the top 10% (23 of 61 if the current method is taken in
+percent). Most of that is one pattern: the Gulf falls (mean shift −17 points,
+top-10% stations from 28 to 15). The largest drops are Gulf stations in the
+Florida Big Bend, the Panhandle and Louisiana, where EC-Earth projects a rise of
+13 to 14 cm but the median is a small decrease. They fall from about the 96th
+percentile to the 7th. 21 Gulf stations rise by more than 5 cm under the current
+method but don't rise under the median. That is the direction disagreement from
+the case below, showing up in the ranks.
+
+The Pacific rises (mean shift +15 points, top-10% stations from 2 to 13), and
+the Atlantic barely moves. The general Pacific rise doesn't depend on CMCC: the
+median of the 3 other models gives a similar mean shift (+17). The Pacific's
+entry into the top 10% does, though: with the median of 3 it gets 3 top-10%
+stations, not 13. CMCC projects an increase at every Pacific station, and with 4
+models it becomes one of the middle two there. That's worth saying in the
+method text, and it's the one place the median of 4 and the median of 3 differ
+in a way a reader would notice.
+
 # The case for the median of 4
 
 **Recommendation:** score storm surge exposure as the **median change of all 4
