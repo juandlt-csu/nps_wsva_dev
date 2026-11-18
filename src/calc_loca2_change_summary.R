@@ -76,21 +76,10 @@
 #'   means of the two period averages), `change_min`, `change_p10`,
 #'   `change_p50`, `change_p90`, `change_max`, and `n_projections` (the
 #'   number of model runs with a finite change).
-#' @export
 #' @seealso [process_loca2_mwbm()], which makes the input files;
 #'   [calc_runoff_exposure()], [calc_precip_exposure()],
 #'   [calc_swe_exposure()] and [calc_temp_exposure()] for the indicator
 #'   versions.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_runoff_water_supplies"))
-#' # Reads every processed file for the chosen variables (several GB each),
-#' # so it takes a long time
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' summary_mid <- calc_loca2_change_summary(
-#'   ws,
-#'   variables = c("runoff", "temp"),
-#'   futures = list(mid_century = c(2035, 2065))
-#' )
-#' summary_mid
 
 calc_loca2_change_summary <- function(water_supplies,
                                       data_dirs = c(aet = npswavacore::wava_data_path("rapid", "inputs", "loca2_aet_water_supplies/"),

@@ -57,16 +57,9 @@
 #' @return A tibble (no geometry), one row per water supply, with columns
 #'   `wsd_source_id`, `park_unit`, `park_name`, `coast_dist_m` (meters to the
 #'   nearest shoreline) and `coast_elev_m` (elevation in meters).
-#' @export
 #' @seealso [calc_storm_surge_exposure()], [calc_storm_surge_sensitivity()],
 #'   [calc_swi_exposure()] and [calc_inundation_exposure()], which read
 #'   `coastal_site_geometry.csv`.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("all", "coast_comp_data", "NOAA_CUSP"))
-#' # Reads every CUSP shoreline tile (about 3 GB) and queries the USGS
-#' # elevation service, so it needs internet and takes several minutes
-#' ws <- npswavacore::get_wsd(park = "BISC")
-#' geometry <- process_coastal_geometry(ws, save = FALSE)
-#' geometry
 
 process_coastal_geometry <- function(water_supplies,
                                      cusp_dir_path = npswavacore::wava_data_path("all", "coast_comp_data", "NOAA_CUSP"),

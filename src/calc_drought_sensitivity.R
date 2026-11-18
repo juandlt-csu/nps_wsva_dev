@@ -80,14 +80,8 @@
 #'   * `norm_*` and `rank_*` versions of the slope (inverted, so drying gets
 #'     the highest score), the frequency and the severity, from
 #'     [add_standardized_indicators()].
-#' @export
 #' @seealso [calc_drought_exposure()] for the projected change;
 #'   [calc_precip_sensitivity()], which reads the same precipitation file.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_pet_water_supplies", "jay_alder_pet_MWBM_LOCA2_training_195001-201412.nc.parquet"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' drought_sen <- calc_drought_sensitivity(ws, historical = c(1980, 2010))
-#' drought_sen[, c("wsd_source_id", "raw_slope_spei", "trend_direction",
-#'                 "raw_drought_month_frequency", "raw_avg_drought_severity")]
 
 calc_drought_sensitivity <- function(water_supplies,
                                      precip_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies/"),

@@ -69,19 +69,10 @@
 #'   * `raw_surge_pct_change_max`: the weighted percent change;
 #'   * `norm_*` and `rank_*` versions of both from
 #'     [add_standardized_indicators()]. A larger increase gets a higher score.
-#' @export
 #' @seealso [calc_storm_surge_sensitivity()] for the current surge level;
 #'   [process_storm_surge_data()] and [process_coastal_geometry()], which make
 #'   the inputs; [calc_inundation_exposure()] and [calc_swi_exposure()], the
 #'   other coastal indicators.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "storm_surge", "storm_surge_RP10_muis_2023.gpkg"))
-#' ws <- npswavacore::get_wsd(park = "BISC")
-#' surge_exp <- calc_storm_surge_exposure(
-#'   ws,
-#'   storm_surge_stations = npswavacore::wava_data_path("rapid", "inputs", "storm_surge",
-#'                                                   "storm_surge_RP10_muis_2023.gpkg")
-#' )
-#' surge_exp
 
 calc_storm_surge_exposure <- function(water_supplies,
                                       storm_surge_stations,

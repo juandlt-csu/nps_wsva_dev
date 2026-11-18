@@ -31,18 +31,6 @@
 #'
 #' @return `data` with a `norm_*` and a `rank_*` column added after the
 #'   existing columns for each matching column.
-#' @export
-#' @examples
-#' fire <- data.frame(
-#'   wsd_source_id = c("A", "B", "C", "D"),
-#'   raw_fire_prob_change_p50 = c(5, 10, 20, NA)
-#' )
-#'
-#' # Higher fire probability change = higher score
-#' add_standardized_indicators(fire, "raw_fire_prob_change")
-#'
-#' # Inverted: higher raw value = lower score
-#' add_standardized_indicators(fire, "raw_fire_prob_change", invert = TRUE)
 
 add_standardized_indicators <- function(data, prefix, invert = FALSE) {
   # Get columns that match the prefix

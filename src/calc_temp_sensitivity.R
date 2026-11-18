@@ -57,14 +57,8 @@
 #'   * `norm_*` and `rank_*` versions of both `raw_*` columns from
 #'     [add_standardized_indicators()]. Not inverted: warmer or faster
 #'     warming gets a higher score.
-#' @export
 #' @seealso [calc_temp_exposure()] for the projected change;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_temperature_water_supplies", "jay_alder_tas_MWBM_LOCA2_training_195001-201412.nc.parquet"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' temp_sen <- calc_temp_sensitivity(ws, historical = c(1980, 2010))
-#' temp_sen[, c("wsd_source_id", "raw_avg_temperature", "raw_slope_temperature",
-#'              "trend_direction")]
 
 calc_temp_sensitivity <- function(water_supplies,
                                   temp_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_temperature_water_supplies/"),

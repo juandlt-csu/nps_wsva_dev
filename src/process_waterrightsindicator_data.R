@@ -89,15 +89,8 @@
 #'   `period` (`baseline`, `2030`, `2050`, `2080`), `stress_raw`,
 #'   `stress_score` (0-5), `stress_label` (ordered factor) and `stress_rank`
 #'   (1-5).
-#' @export
 #' @seealso [calc_waterrights_sensitivity()] (uses the baseline rows) and
 #'   [calc_waterrights_exposure()] (uses one future period).
-#' @examplesIf interactive() && file.exists(npswavacore::wava_data_path("all", "aqueduct_v4", "Aqueduct40_waterrisk_download_Y2023M07D05", "GDB", "Aq40_Y2023D07M05.gdb"))
-#' # Downloads the state boundaries and reads the global Aqueduct layers, so
-#' # it needs internet and takes several minutes
-#' ws <- npswavacore::get_wsd(park = c("ZION", "ROMO"))
-#' stress <- process_waterrightsindicator_data(ws, save = FALSE)
-#' table(stress$period, stress$rcp)
 
 process_waterrightsindicator_data <- function(
     water_supplies,

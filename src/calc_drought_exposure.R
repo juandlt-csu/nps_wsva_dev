@@ -84,20 +84,8 @@
 #'     largest drying gets the highest score) and of
 #'     `raw_spei_models_showing_decrease`, from
 #'     [add_standardized_indicators()].
-#' @export
 #' @seealso [process_drought_data()], which makes `drought_data`;
 #'   [calc_drought_sensitivity()] for the historical trend.
-#' @examplesIf interactive() && file.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_drought_monthly_1980-2010_2035-2065_hindcast-TRUE.parquet"))
-#' # The default drought file is about 1.3 GB, and SPEI is fitted for every
-#' # model run, so this takes several minutes
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' drought_exp <- calc_drought_exposure(ws,
-#'                                      spei_scale = 12,
-#'                                      spei_inf_cap = 3,
-#'                                      historical = c(1980, 2010),
-#'                                      future = c(2035, 2065))
-#' drought_exp[, c("wsd_source_id", "raw_spei_change_p10", "raw_spei_change_p50",
-#'                 "raw_spei_models_showing_decrease")]
 
 calc_drought_exposure <- function(water_supplies,
                                   drought_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_drought_monthly_1980-2010_2035-2065_hindcast-TRUE.parquet"),

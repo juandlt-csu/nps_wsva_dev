@@ -72,18 +72,9 @@
 #'   * `norm_*` and `rank_*` versions of both from
 #'     [add_standardized_indicators()]. The runoff change is inverted, so the
 #'     largest decrease gets the highest score.
-#' @export
 #' @seealso [calc_runoff_sensitivity()] for the historical trend;
 #'   [calc_runoff_timing_exposure()] for the change in timing;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_runoff_water_supplies"))
-#' # Reads every processed runoff file (about 4 GB), so it takes several
-#' # minutes even for one park
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' runoff_exp <- calc_runoff_exposure(ws,
-#'                                    historical = c(1980, 2010),
-#'                                    future = c(2035, 2065))
-#' runoff_exp
 
 calc_runoff_exposure <- function(water_supplies,
                                  runoff_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_runoff_water_supplies/"),

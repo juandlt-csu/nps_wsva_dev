@@ -75,18 +75,9 @@
 #'     warming;
 #'   * `norm_*` and `rank_*` versions of both from
 #'     [add_standardized_indicators()]. More warming gets a higher score.
-#' @export
 #' @seealso [calc_temp_sensitivity()] for the historical trend;
 #'   [process_loca2_mwbm()], which makes the input files (`var =
 #'   "tasmin_tavg"` and `"tasmax_tavg"`).
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_temperature_water_supplies"))
-#' # Reads the processed temperature files for both periods (several GB),
-#' # so it takes several minutes even for one park
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' temp_exp <- calc_temp_exposure(ws,
-#'                                historical = c(1980, 2010),
-#'                                future = c(2035, 2065))
-#' temp_exp
 
 calc_temp_exposure <- function(water_supplies,
                                temp_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_temperature_water_supplies/"),

@@ -81,18 +81,9 @@
 #'     model percentage columns from [add_standardized_indicators()];
 #'   * `aggregation`, `baseline_period`, `future_period`, `wta_change_units`,
 #'     `selected_emission_scenarios` and `selected_climate_models`.
-#' @export
 #' @seealso [calc_wta_sensitivity()] for the historical ratio;
 #'   [calc_nearby_use_exposure()] for county withdrawals from the same
 #'   projections.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("all", "WBD_National_GDB.gdb"))
-#' # Reads the national HUC8 layer of the WBD geodatabase, so it takes a few
-#' # minutes. Read it once and pass it in to reuse it.
-#' huc8 <- sf::st_read(npswavacore::wava_data_path("all", "WBD_National_GDB.gdb"),
-#'                     layer = "WBDHU8", quiet = TRUE)
-#' ws <- npswavacore::get_wsd(park = c("ZION", "ROMO"))
-#' wta_exp <- calc_wta_exposure(ws, watersheds = huc8)
-#' wta_exp[, c("wsd_source_id", "huc", "raw_wta_change_p50", "data_status")]
 
 calc_wta_exposure <- function(water_supplies,
                               data_dir = npswavacore::wava_data_path("Latest county-level data", "water_demand_projections"),

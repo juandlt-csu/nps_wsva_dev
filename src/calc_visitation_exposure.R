@@ -68,15 +68,8 @@
 #'   `"trend_below_baseline"`), `baseline_slope`, `negative_trend`, and the
 #'   `norm_` and `rank_` versions of the two `raw_` columns from
 #'   [add_standardized_indicators()].
-#' @export
 #' @seealso [calc_visitation_sensitivity()] for the historical trend;
 #'   [npswavacore::get_unit_visitation()], which downloads the visitation data.
-#' @examplesIf interactive()
-#' # Downloads visitation statistics from the NPS API, so it needs internet
-#' ws <- npswavacore::get_wsd(park = c("ZION", "GRSA"))
-#' visitation_exp <- calc_visitation_exposure(ws)
-#' unique(sf::st_drop_geometry(visitation_exp)[, c("park_unit", "slope_adjustment",
-#'                                                 "raw_visitation_pct_change")])
 
 calc_visitation_exposure <- function(water_supplies,
                                      start_year = 1990,

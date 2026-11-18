@@ -57,21 +57,9 @@
 #'   Default: `FALSE`.
 #'
 #' @return `NULL`, invisibly. Called for the parquet file it writes.
-#' @export
 #' @seealso [calc_runoff_exposure()], [calc_precip_exposure()],
 #'   [calc_swe_exposure()], [calc_temp_exposure()], [process_drought_data()]
 #'   and [calc_loca2_change_summary()], which read the parquet files.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("all", "loca2_mwbm"))
-#' # One runoff file is about 0.5 GB, so this takes a few minutes
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' nc <- npswavacore::wava_data_path("all", "loca2_mwbm",
-#'                                "runoff_MWBM_LOCA2.ACCESS-CM2.ssp245.r1i1p1f1_2015-2100.nc")
-#' out_dir <- file.path(tempdir(), "loca2_runoff")
-#' process_loca2_mwbm(nc, ws, var = "runoff",
-#'                    historical = c("1979-01-01", "2014-12-31"),
-#'                    future = c("2015-01-01", "2100-12-31"),
-#'                    output_dir = out_dir, grab_nearest = TRUE)
-#' head(arrow::read_parquet(list.files(out_dir, full.names = TRUE)[1]))
 
 process_loca2_mwbm <- function(nc_path,
                                water_supplies,

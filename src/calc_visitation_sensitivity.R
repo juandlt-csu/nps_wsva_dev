@@ -51,15 +51,8 @@
 #'   * `norm_*` and `rank_*` versions of the three `raw_*` columns from
 #'     [add_standardized_indicators()]. Faster growth and more visits get a
 #'     higher score.
-#' @export
 #' @seealso [calc_visitation_exposure()] for the projected change;
 #'   [npswavacore::get_unit_visitation()], which downloads the visitation data.
-#' @examplesIf interactive()
-#' # Downloads visitation statistics from the NPS API, so it needs internet
-#' ws <- npswavacore::get_wsd(park = c("ZION", "ROMO"))
-#' visitation_sen <- calc_visitation_sensitivity(ws, start_year = 1990, end_year = 2024)
-#' visitation_sen[, c("wsd_source_id", "park_unit", "raw_avg_visitation",
-#'                    "raw_scaled_trend_visitation")]
 
 calc_visitation_sensitivity <- function(water_supplies,
                                         start_year = 1990,

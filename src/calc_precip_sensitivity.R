@@ -57,15 +57,9 @@
 #'   * `norm_*` and `rank_*` versions of the three `raw_*` columns from
 #'     [add_standardized_indicators()]. All three are inverted, so lower or
 #'     more steeply declining precipitation gets a higher score.
-#' @export
 #' @seealso [calc_precip_exposure()] for the projected change;
 #'   [calc_drought_sensitivity()], which uses the same training file;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies", "jay_alder_pr_MWBM_LOCA2_training_195001-201412.nc.parquet"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' precip_sen <- calc_precip_sensitivity(ws, historical = c(1980, 2010))
-#' precip_sen[, c("wsd_source_id", "raw_avg_precip", "raw_percent_slope_precip",
-#'                "trend_direction")]
 
 calc_precip_sensitivity <- function(water_supplies,
                                     precip_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies/"),

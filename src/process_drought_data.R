@@ -74,19 +74,9 @@
 #'   `ssp`, `run`, `monthly_precipitation`, `monthly_pet`,
 #'   `climatic_water_balance` (mm), `source_type`, `source_priority`,
 #'   `source_model`, `source_ssp` and `source_run`.
-#' @export
 #' @seealso [calc_drought_exposure()], which calculates SPEI from this table;
 #'   [process_loca2_mwbm()], which makes the parquet files it reads;
 #'   [calc_drought_sensitivity()] for the historical drought indicator.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_pet_water_supplies"))
-#' # Reads about 9 GB of processed precipitation and PET files, so it takes
-#' # a long time
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' drought_monthly <- process_drought_data(ws,
-#'                                         historical = c("1980", "2010"),
-#'                                         future = c("2035", "2065"),
-#'                                         save = FALSE)
-#' head(drought_monthly)
 
 process_drought_data <- function(water_supplies,
                                  precip_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies/"),

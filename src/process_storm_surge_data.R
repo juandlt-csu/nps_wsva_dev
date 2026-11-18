@@ -54,16 +54,8 @@
 #'   `future_mean`, `future_p95` (2021-2050), `lat` and `lon`. Surge levels
 #'   are in meters; `_mean` is the best fit and `_p05`/`_p95` the low and
 #'   high bounds.
-#' @export
 #' @seealso [calc_storm_surge_exposure()] and
 #'   [calc_storm_surge_sensitivity()], which read the GeoPackage.
-#' @examplesIf dir.exists(npswavacore::wava_data_path("all", "coast_comp_data", "storm_surge_muis_2023_RP10"))
-#' # Reshape the NetCDF files without writing the GeoPackage
-#' stations <- process_storm_surge_data(
-#'   data_dir = npswavacore::wava_data_path("all", "coast_comp_data", "storm_surge_muis_2023_RP10"),
-#'   save = FALSE
-#' )
-#' table(stations$model)
 
 process_storm_surge_data <- function(data_dir,
                                      save = TRUE,

@@ -62,19 +62,9 @@
 #'   `"surface_zero"`), `raw_groundwater_depth_bin`, and the `norm_` and
 #'   `rank_` versions of the depth (inverted) and the bin score (not
 #'   inverted) from [add_standardized_indicators()].
-#' @export
 #' @seealso [process_groundwater_depth()], which makes `wtd_all_sites.csv`;
 #'   `calc_vulnerability_index()` in `nps_wsva_app`, which uses the depth as
 #'   `sen_source_type`.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "groundwater_depth", "wtd_all_sites.csv"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' gw_sen <- calc_groundwater_depth_sensitivity(
-#'   ws,
-#'   groundwater_data = npswavacore::wava_data_path("rapid", "inputs", "groundwater_depth",
-#'                                               "wtd_all_sites.csv")
-#' )
-#' gw_sen[, c("wsd_source_id", "raw_groundwater_depth_m",
-#'            "raw_groundwater_depth_source", "raw_groundwater_depth_bin")]
 
 calc_groundwater_depth_sensitivity <- function(water_supplies,
                                                groundwater_data,

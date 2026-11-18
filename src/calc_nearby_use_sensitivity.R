@@ -48,14 +48,8 @@
 #'   `raw_avg_nearby_use_per_km2` (MGD per km2), and their `norm_` and
 #'   `rank_` versions from [add_standardized_indicators()]. There is no
 #'   `data_status` column; every gap here is historical.
-#' @export
 #' @seealso [calc_nearby_use_exposure()] for the projected change;
 #'   [calc_wta_sensitivity()] for watershed water stress.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("Latest county-level data", "water_demand_projections"))
-#' # Downloads the county boundaries, so it needs internet
-#' ws <- npswavacore::get_wsd(park = c("ZION", "ROMO"))
-#' use_sen <- calc_nearby_use_sensitivity(ws)
-#' use_sen[, c("wsd_source_id", "fips", "raw_avg_nearby_use_per_km2")]
 
 calc_nearby_use_sensitivity <- function(water_supplies,
                                         data_dir = npswavacore::wava_data_path("Latest county-level data", "water_demand_projections"),

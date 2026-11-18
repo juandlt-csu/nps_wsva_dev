@@ -59,15 +59,9 @@
 #'     `raw_cwd_trend_models_showing_decrease`, from
 #'     [add_standardized_indicators()]. The percent slopes are inverted, so
 #'     shortening spells get a higher score.
-#' @export
 #' @seealso [calc_dry_period_sensitivity()], the paired dry spell indicator;
 #'   [calc_wet_period_exposure()] for the projected change;
 #'   [process_precip_period_data()], which makes the input files.
-#' @examplesIf dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca_cmip6_precip_periods_water_supplies"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' wet_sen <- calc_wet_period_sensitivity(ws, historical = c(1980, 2010))
-#' wet_sen[, c("wsd_source_id", "raw_cwd_percent_slope_p50",
-#'             "raw_cwd_trend_models_showing_decrease")]
 
 calc_wet_period_sensitivity <- function(
     water_supplies,

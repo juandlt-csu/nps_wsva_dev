@@ -45,18 +45,10 @@
 #'   Default: `TRUE`.
 #'
 #' @return The path of the parquet file, invisibly.
-#' @export
 #' @seealso [calc_dry_period_exposure()], [calc_wet_period_exposure()],
 #'   [calc_dry_period_sensitivity()] and [calc_wet_period_sensitivity()],
 #'   which read the parquet files; [process_loca2_mwbm()] for the other LOCA2
 #'   variables.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("all", "loca_cmip6_precip_products"))
-#' # One file is about 0.7 GB, so this takes a few minutes
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' nc_name <- "ACCESS-CM2.historical.r1i1p1f1.1950-2014.LOCA_16thdeg_pr_metrics.nc"
-#' nc <- npswavacore::wava_data_path("all", "loca_cmip6_precip_products", "historical", nc_name)
-#' out_file <- process_precip_period_data(nc, ws, output_dir = tempdir())
-#' head(arrow::read_parquet(out_file))
 
 process_precip_period_data <- function(
     nc_path,

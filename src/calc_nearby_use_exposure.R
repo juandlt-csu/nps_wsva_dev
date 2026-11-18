@@ -79,16 +79,9 @@
 #'     percent change is `NA`);
 #'   * `norm_*` and `rank_*` versions of every `raw_` column from
 #'     [add_standardized_indicators()].
-#' @export
 #' @seealso [calc_nearby_use_sensitivity()] for historical use;
 #'   [calc_wta_exposure()] for the change in watershed water stress from the
 #'   same projections.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("Latest county-level data", "water_demand_projections"))
-#' # Downloads the county boundaries and reads about 140 MB of projections,
-#' # so it needs internet and takes a few minutes
-#' ws <- npswavacore::get_wsd(park = c("ZION", "ROMO"))
-#' use_exp <- calc_nearby_use_exposure(ws)
-#' use_exp[, c("wsd_source_id", "fips", "raw_use_change_p90", "data_status")]
 
 calc_nearby_use_exposure <- function(water_supplies,
                                      data_dir = npswavacore::wava_data_path("Latest county-level data", "water_demand_projections"),

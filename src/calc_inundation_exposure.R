@@ -66,25 +66,10 @@
 #'     `"some_to_no"`, for the buffer;
 #'   * `inun_centroid_change`: `"no_to_no"`, `"no_to_yes"`, `"yes_to_yes"` or
 #'     `"yes_to_no"`, for the water supply point.
-#' @export
 #' @seealso [process_inundation_data()], which makes the scenarios and
 #'   downloads the rasters; [process_coastal_geometry()];
 #'   [calc_storm_surge_exposure()] and [calc_swi_exposure()], the other
 #'   coastal indicators.
-#' @examplesIf interactive() && file.exists(npswavacore::wava_data_path("rapid", "inputs", "coast_comp", "buff_ws_inun_regions.gpkg"))
-#' # The scenarios, joined onto the supplies of one coastal park, as in the
-#' # rapid workflow
-#' ws <- npswavacore::get_wsd(park = "BISC")
-#' scenarios <- sf::st_read(npswavacore::wava_data_path("rapid", "inputs", "coast_comp",
-#'                                                   "buff_ws_inun_regions.gpkg"),
-#'                          quiet = TRUE)
-#' scenarios <- scenarios[!is.na(scenarios$proj_file), names(scenarios) != "park_unit"]
-#' ws_ids <- sf::st_drop_geometry(ws)[, c("wsd_source_id", "park_unit")]
-#' ws_scenarios <- dplyr::right_join(scenarios, ws_ids, by = "wsd_source_id")
-#'
-#' slr_exp <- calc_inundation_exposure(ws_scenarios)
-#' slr_exp[, c("wsd_source_id", "raw_coverage_pct_ref", "raw_coverage_pct_proj",
-#'             "inun_change", "inun_centroid_change")]
 
 calc_inundation_exposure <- function(ws_scenarios,
                                      inundation_raster_data_dir = npswavacore::wava_data_path("rapid", "inputs", "coast_comp", "Extent_Rasters"),

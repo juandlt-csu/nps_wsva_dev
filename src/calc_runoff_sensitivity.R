@@ -56,14 +56,8 @@
 #'   * `norm_*` and `rank_*` versions of the three `raw_*` columns from
 #'     [add_standardized_indicators()]. All three are inverted, so lower or
 #'     more steeply declining runoff gets a higher score.
-#' @export
 #' @seealso [calc_runoff_exposure()] for the projected change;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_runoff_water_supplies", "Jay_Alder_runoff_MWBM_LOCA2_training_195001-201412.nc.parquet"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' runoff_sen <- calc_runoff_sensitivity(ws, historical = c(1980, 2010))
-#' runoff_sen[, c("wsd_source_id", "raw_avg_runoff", "raw_percent_slope_runoff",
-#'                "trend_direction")]
 
 calc_runoff_sensitivity <- function(water_supplies,
                                     runoff_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_runoff_water_supplies/"),

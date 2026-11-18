@@ -24,6 +24,15 @@
 #' exposure. A second set (`alt_timing`) uses the run closest to the 90th
 #' percentile of the absolute shift, whatever its direction.
 #'
+#' References:
+#' Stewart, I.T., Cayan, D.R., & Dettinger, M.D. (2005). Changes toward
+#'   earlier streamflow timing across western North America. J. Climate, 18,
+#'   1136-1155.
+#'
+#' Dettinger, M.D., & Cayan, D.R. (1995). Large-scale atmospheric forcing of
+#'   recent trends toward early snowmelt runoff in California. J. Climate, 8,
+#'   606-623.
+#'
 #' @param water_supplies sf object. The water supplies, with a
 #'   `wsd_source_id` column, e.g. from [npswavacore::get_wsd()]. Only their IDs
 #'   are used, to pick rows from the processed files. Required.
@@ -89,26 +98,9 @@
 #'     run closest to the 90th percentile of the absolute shift;
 #'   * `norm_*` and `rank_*` versions of the two magnitudes from
 #'     [add_standardized_indicators()] (a larger shift gets a higher score).
-#' @references
-#' Stewart, I.T., Cayan, D.R., & Dettinger, M.D. (2005). Changes toward
-#'   earlier streamflow timing across western North America. J. Climate, 18,
-#'   1136-1155.
-#'
-#' Dettinger, M.D., & Cayan, D.R. (1995). Large-scale atmospheric forcing of
-#'   recent trends toward early snowmelt runoff in California. J. Climate, 8,
-#'   606-623.
-#' @export
 #' @seealso [calc_precip_exposure()] for the change in amount;
 #'   [calc_runoff_timing_exposure()] for runoff timing;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies"))
-#' # Reads the processed precipitation files for both periods (several GB),
-#' # so it takes several minutes even for one park
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' timing_exp <- calc_precip_timing_exposure(ws,
-#'                                           historical = c(1980, 2010),
-#'                                           future = c(2035, 2065))
-#' timing_exp
 
 calc_precip_timing_exposure <- function(water_supplies,
                                         precip_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies/"),

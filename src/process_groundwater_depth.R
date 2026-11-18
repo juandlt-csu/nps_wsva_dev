@@ -55,14 +55,8 @@
 #' @return A data frame, one row per water supply, with columns
 #'   `wsd_source_id`, `park_unit`, `park_name` and `wtd_point_m` (depth to
 #'   the water table in meters).
-#' @export
 #' @seealso [calc_groundwater_depth_sensitivity()], which uses
 #'   `wtd_all_sites.csv` where a supply has no recorded well depth.
-#' @examplesIf interactive() && file.exists(npswavacore::wava_data_path("all", "groundwater_sensitivity", "wtd_mean_estimate_RF_additional_inputs_dummy_drop0LP_1s_CONUS2_m_v_20240813.tif"))
-#' # The default raster is about 37 GB, so the first read takes a long time
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' wtd <- process_groundwater_depth(ws)
-#' wtd
 
 process_groundwater_depth <- function(
     water_supplies,

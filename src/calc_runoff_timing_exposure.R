@@ -24,6 +24,15 @@
 #' exposure. A second set (`alt_timing`) uses the run closest to the 90th
 #' percentile of the absolute shift, whatever its direction.
 #'
+#' References:
+#' Stewart, I.T., Cayan, D.R., & Dettinger, M.D. (2005). Changes toward
+#'   earlier streamflow timing across western North America. J. Climate, 18,
+#'   1136-1155.
+#'
+#' Dudley, R.W., Hodgkins, G.A., McHale, M.R., Kolian, M.J., & Renard, B.
+#'   (2017). Trends in snowmelt-related streamflow timing in the conterminous
+#'   United States. J. Hydrology, 547, 208-221.
+#'
 #' @param water_supplies sf object. The water supplies, with a
 #'   `wsd_source_id` column, e.g. from [npswavacore::get_wsd()]. Only their IDs
 #'   are used, to pick rows from the processed files. Required.
@@ -88,26 +97,9 @@
 #'     run closest to the 90th percentile of the absolute shift;
 #'   * `norm_*` and `rank_*` versions of the two magnitudes from
 #'     [add_standardized_indicators()] (a larger shift gets a higher score).
-#' @references
-#' Stewart, I.T., Cayan, D.R., & Dettinger, M.D. (2005). Changes toward
-#'   earlier streamflow timing across western North America. J. Climate, 18,
-#'   1136-1155.
-#'
-#' Dudley, R.W., Hodgkins, G.A., McHale, M.R., Kolian, M.J., & Renard, B.
-#'   (2017). Trends in snowmelt-related streamflow timing in the conterminous
-#'   United States. J. Hydrology, 547, 208-221.
-#' @export
 #' @seealso [calc_runoff_exposure()] for the change in amount;
 #'   [calc_precip_timing_exposure()] for precipitation timing;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_runoff_water_supplies"))
-#' # Reads every processed runoff file (about 4 GB), so it takes several
-#' # minutes even for one park
-#' ws <- npswavacore::get_wsd(park = "ROMO")
-#' timing_exp <- calc_runoff_timing_exposure(ws,
-#'                                           historical = c(1980, 2010),
-#'                                           future = c(2035, 2065))
-#' timing_exp
 
 calc_runoff_timing_exposure <- function(water_supplies,
                                         runoff_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_runoff_water_supplies/"),

@@ -40,15 +40,9 @@
 #'
 #' @return An sf object of points (CRS 4326), one row per saltwater intrusion
 #'   point, with columns `watershed_id`, `lat`, `lon` and `Case_C` (meters).
-#' @export
 #' @seealso [calc_swi_exposure()], which assigns these values to water
 #'   supplies; [process_coastal_geometry()], which makes the distance-to-coast
 #'   table that exposure function also needs.
-#' @examplesIf file.exists(npswavacore::wava_data_path("all", "coast_comp_data", "adams_swi_2024", "data", "output_data.txt"))
-#' # Read the points without writing the GeoPackage
-#' swi <- process_swi_data(save = FALSE)
-#' nrow(swi)
-#' summary(swi$Case_C)
 
 process_swi_data <- function(
     data_path  = npswavacore::wava_data_path("all", "coast_comp_data", "adams_swi_2024", "data", "output_data.txt"),

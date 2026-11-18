@@ -59,15 +59,9 @@
 #'     `raw_cdd_trend_models_showing_increase`, from
 #'     [add_standardized_indicators()]. Lengthening spells get a higher
 #'     score.
-#' @export
 #' @seealso [calc_wet_period_sensitivity()], the paired wet spell indicator;
 #'   [calc_dry_period_exposure()] for the projected change;
 #'   [process_precip_period_data()], which makes the input files.
-#' @examplesIf dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca_cmip6_precip_periods_water_supplies"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' dry_sen <- calc_dry_period_sensitivity(ws, historical = c(1980, 2010))
-#' dry_sen[, c("wsd_source_id", "raw_cdd_percent_slope_p50",
-#'             "raw_cdd_trend_models_showing_increase")]
 
 calc_dry_period_sensitivity <- function(
     water_supplies,

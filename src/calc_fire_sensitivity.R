@@ -6,6 +6,10 @@
 #' uses 4 km buffers): the value is computed over each polygon. If a
 #' `wsd_source_id` has several polygons, their values are averaged.
 #'
+#' References:
+#' Dillon, G.K. et al. (2023). Wildfire Hazard Potential for the United
+#'   States, version 2023. USDA Forest Service Research Data Archive.
+#'
 #' @param water_supplies sf object. The water supply areas, as polygons with
 #'   `wsd_source_id`, `park_unit` and `park_name` columns, e.g. points from
 #'   [npswavacore::get_wsd()] buffered with [sf::st_buffer()]. Required.
@@ -45,23 +49,8 @@
 #'   `park_unit`, `park_name`, `raw_wildfire_hazard_mean` (mean WHP, or % of
 #'   area in High or Very High, see `whp_type`), and its `norm_` and `rank_`
 #'   versions from [add_standardized_indicators()].
-#' @references
-#' Dillon, G.K. et al. (2023). Wildfire Hazard Potential for the United
-#'   States, version 2023. USDA Forest Service Research Data Archive.
-#' @export
 #' @seealso [calc_fire_exposure()] for the projected change in fire
 #'   probability.
-#' @examplesIf file.exists(npswavacore::wava_data_path("all", "usfs_fire", "whp2023_GeoTIF", "whp2023_cls_conus.tif"))
-#' # 4 km buffers around the water supplies, as in the rapid workflow
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' ws_buffer <- sf::st_buffer(sf::st_transform(ws, 32616), dist = 4000)
-#' fire_sen <- calc_fire_sensitivity(
-#'   ws_buffer,
-#'   whp_raster = npswavacore::wava_data_path("all", "usfs_fire", "whp2023_GeoTIF",
-#'                                         "whp2023_cls_conus.tif"),
-#'   whp_type = "cat"
-#' )
-#' fire_sen
 
 calc_fire_sensitivity <- function(water_supplies,
                                   whp_raster,

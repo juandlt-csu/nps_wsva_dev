@@ -58,17 +58,9 @@
 #'   * `norm_*` and `rank_*` versions of the percent changes and of
 #'     `raw_cdd_change_models_showing_increase`, from
 #'     [add_standardized_indicators()]. Longer spells get a higher score.
-#' @export
 #' @seealso [calc_wet_period_exposure()], the paired wet spell indicator;
 #'   [calc_dry_period_sensitivity()] for the historical trend;
 #'   [process_precip_period_data()], which makes the input files.
-#' @examplesIf dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca_cmip6_precip_periods_water_supplies"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' dry_exp <- calc_dry_period_exposure(ws,
-#'                                     historical = c(1980, 2010),
-#'                                     future = c(2035, 2065))
-#' dry_exp[, c("wsd_source_id", "raw_cdd_percent_change_p50",
-#'             "raw_cdd_change_models_showing_increase")]
 
 calc_dry_period_exposure <- function(
     water_supplies,

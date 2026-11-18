@@ -12,6 +12,12 @@
 #' Supplies more than 50 km from the nearest point, or more than 50 km from
 #' the coast (`coast_dist_m` is `NA`), get `NA`.
 #'
+#' References:
+#' Adams, K.H., Reager, J.T., Buzzanga, B., David, C., Sawyer, A., and
+#'   Hamlington, B. (2024). Climate-induced saltwater intrusion in 2100:
+#'   recharge-driven severity, sea level-driven prevalence. Geophysical
+#'   Research Letters.
+#'
 #' @param water_supplies sf object. The water supplies, as points with
 #'   `wsd_source_id`, `park_unit` and `park_name` columns, e.g. from
 #'   [npswavacore::get_wsd()]. Stops with an error if a column is missing.
@@ -54,19 +60,9 @@
 #'   `park_unit`, `park_name`, `raw_swi_migration` (`Case_C` divided by the
 #'   distance to the coast, at most 1, no units), and its `norm_` and `rank_`
 #'   versions from [add_standardized_indicators()].
-#' @references
-#' Adams, K.H., Reager, J.T., Buzzanga, B., David, C., Sawyer, A., and
-#'   Hamlington, B. (2024). Climate-induced saltwater intrusion in 2100:
-#'   recharge-driven severity, sea level-driven prevalence. Geophysical
-#'   Research Letters.
-#' @export
 #' @seealso [process_swi_data()] and [process_coastal_geometry()], which make
 #'   the inputs; [calc_storm_surge_exposure()] and
 #'   [calc_inundation_exposure()], the other coastal indicators.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "swi", "swi_points.gpkg"))
-#' ws <- npswavacore::get_wsd(park = "BISC")
-#' swi_exp <- calc_swi_exposure(ws)
-#' swi_exp
 
 calc_swi_exposure <- function(
     water_supplies,

@@ -74,18 +74,9 @@
 #'   * `norm_*` and `rank_*` versions of both from
 #'     [add_standardized_indicators()]. The precipitation change is inverted, so the
 #'     largest decrease gets the highest score.
-#' @export
 #' @seealso [calc_precip_sensitivity()] for the historical trend;
 #'   [calc_precip_timing_exposure()] for the change in timing;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies"))
-#' # Reads the processed precipitation files for both periods (several GB),
-#' # so it takes several minutes even for one park
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' precip_exp <- calc_precip_exposure(ws,
-#'                                    historical = c(1980, 2010),
-#'                                    future = c(2035, 2065))
-#' precip_exp
 
 calc_precip_exposure <- function(water_supplies,
                                  precip_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_precipitation_water_supplies/"),

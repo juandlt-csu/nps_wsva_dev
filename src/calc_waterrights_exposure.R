@@ -82,23 +82,8 @@
 #'     `baseline_water_stress_label`, `water_stress_change`,
 #'     `water_stress_change_direction`, `water_stress_rank_change`,
 #'     `water_stress_label_changed` and `water_stress_label_transition`.
-#' @export
 #' @seealso [calc_waterrights_sensitivity()] for the baseline stress;
 #'   [process_waterrightsindicator_data()], which makes `stress_data`.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "WaterRightsIndicator", "waterrights_stress_long.csv"))
-#' # The stress table and water_supplies must cover the same supplies, so
-#' # keep the same ones in both
-#' stress <- readr::read_csv(npswavacore::wava_data_path("rapid", "inputs",
-#'                                                    "WaterRightsIndicator",
-#'                                                    "waterrights_stress_long.csv"),
-#'                           show_col_types = FALSE)
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' ws <- ws[ws$wsd_source_id %in% stress$wsd_source_id, ]
-#' stress <- stress[stress$wsd_source_id %in% ws$wsd_source_id, ]
-#'
-#' # Mid century (the default) and late century
-#' calc_waterrights_exposure(ws, stress_data = stress)
-#' calc_waterrights_exposure(ws, stress_data = stress, period = "2080")
 
 calc_waterrights_exposure <- function(
     water_supplies,

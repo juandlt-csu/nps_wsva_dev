@@ -22,7 +22,6 @@
 #' - NOAA SLRV data: <https://coast.noaa.gov/slrdata/>
 #' - Interactive tool: <https://sealevel.nasa.gov/task-force-scenario-tool>
 #'
-#' @details
 #' Whatever `save` is, the function always writes these files, replacing
 #' existing ones:
 #' - in `coast_dir_path`: `altered_water_supplies/buff_ws.gpkg`,
@@ -61,18 +60,9 @@
 #'   `inun_proj_closest_mm` (the NOAA depth used, mm), `depth_ft`, `depth_m`,
 #'   `inun_surf_url`, `proj_file` (scenario raster) and `ref_file` (0 ft
 #'   raster).
-#' @export
 #' @seealso [calc_inundation_exposure()], which uses the result and the
 #'   downloaded rasters; [process_coastal_geometry()] for the
 #'   distance-to-coast table it also needs.
-#' @examples
-#' \dontrun{
-#' # Not run: downloads several GB from NOAA, overwrites the intermediate
-#' # files in coast_dir_path, and deletes and re-downloads
-#' # output_dir/Extent_Rasters. Point both folders at a copy to try it.
-#' ws <- npswavacore::get_wsd(rapid = TRUE)
-#' inundation_inputs <- process_inundation_data(water_supplies = ws, save = TRUE)
-#' }
 
 process_inundation_data <- function(coast_dir_path = npswavacore::wava_data_path("all", "coast_comp_data"),
                                     water_supplies,

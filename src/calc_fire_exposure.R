@@ -9,6 +9,11 @@
 #' gets the nearest pyrome. A supply that touches several pyromes gets one
 #' row per pyrome.
 #'
+#' References:
+#' Gao, P. et al. (2021). Robust projections of future fire probability for
+#'   the conterminous United States. Science of the Total Environment, 789,
+#'   147872.
+#'
 #' @param water_supplies sf object. The water supplies, as points with
 #'   `wsd_source_id`, `park_unit` and `park_name` columns, e.g. from
 #'   [npswavacore::get_wsd()]. Required.
@@ -49,22 +54,7 @@
 #'     increase;
 #'   * `norm_*` and `rank_*` versions of the three changes from
 #'     [add_standardized_indicators()]. A larger increase gets a higher score.
-#' @references
-#' Gao, P. et al. (2021). Robust projections of future fire probability for
-#'   the conterminous United States. Science of the Total Environment, 789,
-#'   147872.
-#' @export
 #' @seealso [calc_fire_sensitivity()] for current wildfire hazard.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "pyromes.gpkg"))
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' pyromes <- sf::st_read(npswavacore::wava_data_path("rapid", "inputs", "pyromes.gpkg"),
-#'                        quiet = TRUE)
-#' fire_prob <- readr::read_csv(npswavacore::wava_data_path("rapid", "inputs",
-#'                                                       "fire_probability_change.csv"),
-#'                              show_col_types = FALSE)
-#' fire_exp <- calc_fire_exposure(ws, fire_prob_data = fire_prob, pyrome_data = pyromes)
-#' fire_exp[, c("wsd_source_id", "PYROME", "raw_fire_prob_change_p50",
-#'              "raw_fire_models_showing_increase")]
 
 calc_fire_exposure <- function(water_supplies,
                                fire_prob_data,

@@ -61,22 +61,8 @@
 #'   `raw_water_stress` (baseline score, 0-5) and its `norm_` and `rank_`
 #'   versions from [add_standardized_indicators()]. Higher stress gets a
 #'   higher score.
-#' @export
 #' @seealso [calc_waterrights_exposure()] for the projected stress;
 #'   [process_waterrightsindicator_data()], which makes `stress_data`.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "WaterRightsIndicator", "waterrights_stress_long.csv"))
-#' # The stress table and water_supplies must cover the same supplies, so
-#' # keep the same ones in both
-#' stress <- readr::read_csv(npswavacore::wava_data_path("rapid", "inputs",
-#'                                                    "WaterRightsIndicator",
-#'                                                    "waterrights_stress_long.csv"),
-#'                           show_col_types = FALSE)
-#' ws <- npswavacore::get_wsd(park = "ZION")
-#' ws <- ws[ws$wsd_source_id %in% stress$wsd_source_id, ]
-#' stress <- stress[stress$wsd_source_id %in% ws$wsd_source_id, ]
-#'
-#' wr_sen <- calc_waterrights_sensitivity(ws, stress_data = stress)
-#' wr_sen
 
 calc_waterrights_sensitivity <- function(
     water_supplies,

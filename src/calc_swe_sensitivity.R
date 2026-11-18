@@ -56,14 +56,8 @@
 #'   * `norm_*` and `rank_*` versions of the three `raw_*` columns from
 #'     [add_standardized_indicators()]. All three are inverted, so lower or
 #'     more steeply declining snow gets a higher score.
-#' @export
 #' @seealso [calc_swe_exposure()] for the projected change;
 #'   [process_loca2_mwbm()], which makes the input files.
-#' @examplesIf file.exists(npswavacore::wava_data_path("rapid", "inputs", "loca2_swe_water_supplies", "Jay_Alder_snow_MWBM_LOCA2_training_195001-201412.nc.parquet"))
-#' ws <- npswavacore::get_wsd(park = "ROMO")
-#' swe_sen <- calc_swe_sensitivity(ws, historical = c(1980, 2010))
-#' swe_sen[, c("wsd_source_id", "raw_avg_swe", "raw_percent_slope_swe",
-#'             "trend_direction")]
 
 calc_swe_sensitivity <- function(water_supplies,
                                  swe_data = npswavacore::wava_data_path("rapid", "inputs", "loca2_swe_water_supplies/"),
