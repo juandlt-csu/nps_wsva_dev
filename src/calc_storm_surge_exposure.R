@@ -15,6 +15,10 @@
 #' level to 0 at 10 m (the Low Elevation Coastal Zone, McGranahan et al.
 #' 2007).
 #'
+#' A projected decrease is set to 0, not `NA`: a supply where surge is
+#' projected to fall gains no exposure, but it is still in the coastal zone
+#' and has data.
+#'
 #' Supplies more than 50 km from the coast, or more than 50 km from the
 #' nearest station, get `NA`. See `Explore/explore_updated_storm_surge.Rmd`
 #' in `nps_water_vulnerability` for the reasoning behind the worst-case
@@ -65,8 +69,9 @@
 #'
 #' @return A tibble, one row per water supply, with `wsd_source_id`,
 #'   `park_unit`, `park_name`, `coast_elev_m` and:
-#'   * `raw_surge_change_max`: the weighted change in surge (meters);
-#'   * `raw_surge_pct_change_max`: the weighted percent change;
+#'   * `raw_surge_change_max`: the weighted change in surge (meters),
+#'     floored at 0;
+#'   * `raw_surge_pct_change_max`: the weighted percent change, floored at 0;
 #'   * `norm_*` and `rank_*` versions of both from
 #'     [add_standardized_indicators()]. A larger increase gets a higher score.
 #' @export
@@ -179,7 +184,10 @@ calc_storm_surge_exposure <- function(water_supplies,
       # Joint weight: RMS blend to compensate for potential 0s from LECZ cap.
       joint_weight = sqrt((dist_weight^2 + elev_weight^2) / 2),
       raw_surge_change_max = raw_surge_change_max * joint_weight,
-      raw_surge_pct_change_max = raw_surge_pct_change_max * joint_weight) |>
+      raw_surge_pct_change_max = raw_surge_pct_change_max * joint_weight,
+      # Floor decreases at 0 (no added exposure); NA (no data) stays NA
+      dplyr::across(c(raw_surge_change_max, raw_surge_pct_change_max),
+                    ~ pmax(.x, 0))) |>
     dplyr::select(-c(coast_dist_m, dist_weight, elev_weight, joint_weight))
   
   if (verbose) {message("Standardizing indicators to 0-1...")}
