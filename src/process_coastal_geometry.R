@@ -9,9 +9,8 @@
 #'
 #' Supplies farther than `max_coast_dist_m` get `NA` for both distance and
 #' elevation. The coastal indicators that read this table
-#' ([calc_storm_surge_exposure()], [calc_storm_surge_sensitivity()],
-#' [calc_swi_exposure()] and [calc_inundation_exposure()]) give those supplies
-#' `NA`.
+#' ([calc_storm_surge_exposure()], [calc_swi_exposure()] and
+#' [calc_inundation_exposure()]) give those supplies `NA`.
 #'
 #' @param water_supplies sf object. The water supplies, as points with
 #'   `wsd_source_id`, `park_unit` and `park_name` columns, e.g. from
@@ -58,9 +57,8 @@
 #'   `wsd_source_id`, `park_unit`, `park_name`, `coast_dist_m` (meters to the
 #'   nearest shoreline) and `coast_elev_m` (elevation in meters).
 #' @export
-#' @seealso [calc_storm_surge_exposure()], [calc_storm_surge_sensitivity()],
-#'   [calc_swi_exposure()] and [calc_inundation_exposure()], which read
-#'   `coastal_site_geometry.csv`.
+#' @seealso [calc_storm_surge_exposure()], [calc_swi_exposure()] and
+#'   [calc_inundation_exposure()], which read `coastal_site_geometry.csv`.
 #' @examplesIf interactive() && dir.exists(npswavacore::wava_data_path("all", "coast_comp_data", "NOAA_CUSP"))
 #' # Reads every CUSP shoreline tile (about 3 GB) and queries the USGS
 #' # elevation service, so it needs internet and takes several minutes

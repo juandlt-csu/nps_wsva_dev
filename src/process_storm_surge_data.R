@@ -5,8 +5,7 @@
 #' (4 CMIP6 models: CMCC-CM2-VHR4, EC-Earth3P-HR, HadGEM3-GC31-HM and
 #' HadGEM3-GC31-HM-SST; 3 periods; 3 confidence-interval variants) and reshapes
 #' them into one row per station and model. It doesn't calculate a change or
-#' pick a model; [calc_storm_surge_exposure()] and
-#' [calc_storm_surge_sensitivity()] do that from its output.
+#' pick a model; [calc_storm_surge_exposure()] does that from its output.
 #'
 #' The files come from the Copernicus Climate Data Store
 #' (<https://cds.climate.copernicus.eu/datasets/sis-water-level-change-indicators-cmip6>):
@@ -55,8 +54,7 @@
 #'   are in meters; `_mean` is the best fit and `_p05`/`_p95` the low and
 #'   high bounds.
 #' @export
-#' @seealso [calc_storm_surge_exposure()] and
-#'   [calc_storm_surge_sensitivity()], which read the GeoPackage.
+#' @seealso [calc_storm_surge_exposure()], which reads the GeoPackage.
 #' @examplesIf dir.exists(npswavacore::wava_data_path("all", "coast_comp_data", "storm_surge_muis_2023_RP10"))
 #' # Reshape the NetCDF files without writing the GeoPackage
 #' stations <- process_storm_surge_data(

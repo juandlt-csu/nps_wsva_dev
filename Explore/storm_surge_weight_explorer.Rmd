@@ -17,7 +17,7 @@ set.seed(42)
 
 ## Methods
 
-The storm surge sensitivity weight reflects joint proximity to the coast and low
+The storm surge spatial weight reflects joint proximity to the coast and low
 elevation, such that a water supply must be *both* near the coast *and* at low
 elevation to receive a high weight. A point that is close to the coast but sits
 high on a bluff, or one that is low-lying but far inland, receives a lower weight
@@ -138,7 +138,7 @@ fig <- plot_ly() %>%
     hoverinfo = "text"
   ) %>%
   layout(
-    title = "Storm Surge Sensitivity Weight Explorer",
+    title = "Storm Surge Spatial Weight Explorer",
     scene = list(
       xaxis = list(title = "Distance from Coast (normalized)"),
       yaxis = list(title = "Along-coast position"),

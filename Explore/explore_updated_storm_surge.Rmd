@@ -1,5 +1,5 @@
 ---
-title: "Storm Surge Exposure & Sensitivity"
+title: "Storm Surge Exposure"
 author: "NPS Water Vulnerability"
 date: "`r Sys.Date()`"
 output:
@@ -12,17 +12,22 @@ editor_options:
     wrap: 80
 ---
 
-This notebook checks the storm surge exposure and sensitivity indicators and
-the choices behind `calc_storm_surge_exposure()` and
-`calc_storm_surge_sensitivity()`. The source data is the Muis et al. (2023)
-CMIP6 storm surge dataset at the 10-year return period (RP10), with 4
-HighResMIP models kept separate through preprocessing.
+This notebook checks the storm surge exposure indicator and the choices behind
+`calc_storm_surge_exposure()`. The source data is the Muis et al. (2023) CMIP6
+storm surge dataset at the 10-year return period (RP10), with 4 HighResMIP
+models kept separate through preprocessing.
 
 Exposure is the worst-case projected percent change at the nearest coastal
-station, with CMCC-CM2-VHR4 excluded. Sensitivity is the 4-model mean
-reference-period (1985-2014) surge level. Both are discounted by a joint
-distance-to-coast and low-elevation weight. The sections below work through
-each of those choices.
+station, with CMCC-CM2-VHR4 excluded, discounted by a joint distance-to-coast
+and low-elevation weight. The sections below work through each of those
+choices.
+
+The storm surge sensitivity indicator (the 4-model mean reference-period surge
+level) has been dropped, and its sections are gone from this notebook. This
+notebook records the exposure design as `calc_storm_surge_exposure()` has it
+today. Its replacement (median of 4 in metres, and a yes/no exposure test from
+the NHC surge maps) is worked out in `explore_model_combination_muis.Rmd`,
+`explore_current_vs_median_muis.Rmd` and `explore_surge_spatial_weight.Rmd`.
 
 The correlation work at the end (Spearman heatmap, flagged pairs, jackknife by
 dropping one indicator) follows the pattern in Caitlin's
@@ -31,15 +36,14 @@ coastal-component level rather than across the full vulnerability index.
 
 # Design rationale
 
-This section explains why `calc_storm_surge_exposure()` and
-`calc_storm_surge_sensitivity()` are built the way they are. The function
-docstrings are kept short and point here. Each choice is worked through in the
-sections further down.
+This section explains why `calc_storm_surge_exposure()` is built the way it
+is. The function docstring is kept short and points here. Each choice is
+worked through in the sections further down.
 
-## Both indicators use RP10, not RP100
+## RP10, not RP100
 
-Earlier versions of these indicators used the 100-year return period (RP100).
-Both now use the 10-year return period (RP10). The Muis et al. (2023) return
+Earlier versions of this indicator used the 100-year return period (RP100).
+It now uses the 10-year return period (RP10). The Muis et al. (2023) return
 levels come from an extreme-value fit to roughly 30-year simulated
 water-level epochs, and a 30-year sample supports an RP10 estimate far better
 than an RP100 one: RP100 uncertainty is large and is worst in
@@ -72,22 +76,7 @@ reference surge level is low so a fixed bias turns into a large percent change.
 Keeping CMCC in and switching to a mean of all 4 models breaks the ranking.
 The rank correlation against current production drops to about 0.21.
 
-## Sensitivity uses the 4-model mean, with no model excluded
-
-The reference period (1985-2014) is a fixed historical window that has already
-happened. There is no future worst case to worry about here, only the
-estimation error each model has around the one real historical value, and a
-multi-model mean averages those errors out. We did not use the max
-reference-period level because the models it picks do not line up with the
-models the exposure worst case picks. Using different models for sensitivity
-and exposure seems more wrong than using the mean for sensitivity and the max
-for exposure.
-
-We do not exclude CMCC-CM2-VHR4 from the sensitivity mean. Its bias shows up in
-the future-vs-reference change, not in the reference level itself, so it does
-not pull the mean the way it would for exposure.
-
-## Both indicators are weighted by distance to the coast and by elevation
+## Weighted by distance to the coast and by elevation
 
 The raw surge value comes from the nearest offshore Muis station, assigned by a
 nearest-neighbor join. It is a stand-in for conditions at the water supply, not
@@ -120,7 +109,7 @@ source("setup.R")
 mapviewOptions(fgb = FALSE)
 
 EXPOSURE_COLOR    <- "#5B8C6E"
-SENSITIVITY_COLOR <- "#7C6FAD"
+SENSITIVITY_COLOR <- "#7C6FAD"  # SLR inundation sensitivity, and negative correlations
 pal <- colorRampPalette(c("green", "yellow", "red"))
 
 minmax_norm <- function(x) {
@@ -202,17 +191,9 @@ inundation_exposure <- readr::read_csv(
 ```
 
 ```{r}
-# Current production exposure and sensitivity, computed live from the
-# processed RP10 station gpkg (not the raw NetCDFs), so this is fast.
+# Current production exposure, computed live from the processed RP10 station
+# gpkg (not the raw NetCDFs), so this is fast.
 new_exposure <- calc_storm_surge_exposure(
-  water_supplies = water_supplies,
-  storm_surge_stations = storm_surge_stations_path,
-  coast_geometry = coast_geometry_path,
-  save = FALSE,
-  verbose = FALSE
-)
-
-new_sensitivity <- calc_storm_surge_sensitivity(
   water_supplies = water_supplies,
   storm_surge_stations = storm_surge_stations_path,
   coast_geometry = coast_geometry_path,
@@ -228,50 +209,18 @@ new_sensitivity <- calc_storm_surge_sensitivity(
 new_exposure <- new_exposure %>%
   distinct(wsd_source_id, .keep_all = TRUE) %>%
   mutate(across(where(is.numeric), as.numeric))
-
-new_sensitivity <- new_sensitivity %>%
-  distinct(wsd_source_id, .keep_all = TRUE) %>%
-  mutate(across(where(is.numeric), as.numeric))
 ```
 
 # TLDR
 
-Current production storm surge exposure and sensitivity, and how the two
-relate to each other. The design choices behind them:
+Current production storm surge exposure. The design choices behind it:
 
 | Choice | Effect |
 |---|---|
-| Both indicators use RP10, not RP100 | The Muis (2023) return levels are an extreme-value fit to ~30-year epochs, so RP10 is well supported where RP100 is highly uncertain, worst in the hurricane-prone Gulf and Atlantic. The paper leads with RP10 for the same reason. |
+| RP10, not RP100 | The Muis (2023) return levels are an extreme-value fit to ~30-year epochs, so RP10 is well supported where RP100 is highly uncertain, worst in the hurricane-prone Gulf and Atlantic. The paper leads with RP10 for the same reason. |
 | Exposure is the worst-case model by percent change | Percent change rather than absolute change, because the models disagree on both the reference-period and the future surge level at a station, so a change in metres is not comparable across them. Worst-case rather than the ensemble mean keeps the largest projected relative change instead of smoothing it out. |
 | CMCC-CM2-VHR4 is excluded from the exposure pool | Drops a nationally biased-high model that otherwise wins worst-case almost everywhere once the criterion is percent change. |
-| Sensitivity is the 4-model mean of the reference level | The reference period already happened, so there is no future worst case, only per-model estimation error, which a mean averages down. |
 | RMS distance + elevation weight, elevation capped at 10 m | Discounts the offshore station value by how coastal and how low the water supply is. RMS lets one term partly cover for the other so the elevation cap does not zero out sites right on the coast. |
-
-## Combined exposure and sensitivity
-
-```{r}
-tldr_exp_sen <- new_exposure %>%
-  select(wsd_source_id, park_unit, park_name, norm_exposure = norm_surge_pct_change_max) %>%
-  inner_join(
-    new_sensitivity %>% select(wsd_source_id, norm_sensitivity = norm_surge_reference_m),
-    by = "wsd_source_id"
-  ) %>%
-  filter(!is.na(norm_exposure), !is.na(norm_sensitivity)) %>%
-  mutate(combined_raw = sqrt(norm_exposure^2 + norm_sensitivity^2),
-         combined_norm = minmax_norm(combined_raw))
-
-tldr_combined_sf <- water_supplies %>%
-  select(wsd_source_id) %>%
-  inner_join(tldr_exp_sen, by = "wsd_source_id")
-
-mapview(tldr_combined_sf, zcol = "combined_norm", col.regions = pal,
-        layer.name = "Exposure + sensitivity, combined (norm)")
-```
-
-The combined score is the Euclidean distance of the two normalized indicators,
-re-normalized 0-1. Exposure and sensitivity are only weakly correlated (see
-"Correlation between exposure and sensitivity" below), so combining them keeps
-information that either one alone would miss.
 
 # Updated storm surge exposure
 
@@ -335,11 +284,10 @@ coast below 2 m elevation, so the distance/elevation weight barely discounts
 them (joint weight ~0.94), and their raw percent change (~5.5%) is the ~70th
 percentile by rank. But because the norm scale is stretched by the +20-29%
 tail, BISC still reads norm ~0.29. The kept models (CMCC-CM2-VHR4 excluded)
-project only a small RP10 increase at the South Florida stations, and BISC's
-storm surge *sensitivity* is also low (reference surge ~0.2 m, norm ~0.08):
-the Muis RP10 baseline surge for those stations is genuinely small. A large
-BISC surge is a longer-return-period tail event that RP10 does not capture,
-so both storm surge indicators read low there by construction, not by error.
+project only a small RP10 increase at the South Florida stations, and the Muis
+RP10 baseline surge for those stations is genuinely small (about 0.2 m). A
+large BISC surge is a longer-return-period tail event that RP10 does not
+capture, so the indicator reads low there by construction, not by error.
 
 ## Previous vs. current: rank movement
 
@@ -484,47 +432,7 @@ from the bottom of the ranking to the top. Exposure is meant to capture the
 genuine biggest-mover risk at each station, not smooth it out, so worst-case
 is kept.
 
-Sensitivity is the opposite case. The reference period (1985-2014) has already
-happened, so there is no future worst case to capture, only per-model
-estimation error around one real historical value. A multi-model mean is the
-standard way to reduce that error, so sensitivity uses the 4-model mean.
-CMCC-CM2-VHR4 stays in that mean because its bias is in the future-vs-reference
-change, not in the reference level.
-
-Both choices are reflected in `src/calc_storm_surge_exposure.R`,
-`src/calc_storm_surge_sensitivity.R`, and `rapid_workflow.Rmd`.
-
-# Correlation between exposure and sensitivity
-
-```{r}
-exp_sen <- new_exposure %>%
-  select(wsd_source_id, park_unit, park_name,
-         norm_exposure = norm_surge_pct_change_max) %>%
-  inner_join(
-    new_sensitivity %>% select(wsd_source_id, norm_sensitivity = norm_surge_reference_m),
-    by = "wsd_source_id"
-  ) %>%
-  filter(!is.na(norm_exposure), !is.na(norm_sensitivity))
-
-exp_sen_rho <- cor(exp_sen$norm_exposure, exp_sen$norm_sensitivity,
-                   method = "spearman", use = "pairwise.complete.obs")
-
-p <- ggplot(exp_sen, aes(norm_exposure, norm_sensitivity,
-                         text = paste0(wsd_source_id, "<br>", park_name))) +
-  geom_point(alpha = 0.5, color = SENSITIVITY_COLOR) +
-  theme_minimal(base_size = 11) +
-  labs(title = paste0("Storm surge exposure vs. sensitivity (n = ", nrow(exp_sen),
-                      ", Spearman rho = ", round(exp_sen_rho, 3), ")"),
-       x = "Exposure (norm)", y = "Sensitivity (norm)")
-
-plotly::ggplotly(p, tooltip = "text")
-```
-
-Some positive correlation is structural. Both indicators use the same
-nearest-station assignment and the same distance and elevation weighting. A low
-rho on top of that means the two are not redundant. A site can face a modest
-projected future change in surge while already sitting on a high present-day
-baseline, or the reverse. The combined score in the TLDR keeps both.
+The choice is in `src/calc_storm_surge_exposure.R` and `rapid_workflow.Rmd`.
 
 # Correlations with the other coastal indicators
 
@@ -532,8 +440,6 @@ baseline, or the reverse. The combined score in the TLDR keeps both.
 coastal_join <- new_exposure %>%
   select(wsd_source_id, park_unit, park_name,
          storm_surge_exp = norm_surge_pct_change_max) %>%
-  left_join(new_sensitivity %>% select(wsd_source_id, storm_surge_sen = norm_surge_reference_m),
-           by = "wsd_source_id") %>%
   left_join(swi_exposure %>% select(wsd_source_id, swi_exp = norm_swi_migration),
            by = "wsd_source_id") %>%
   left_join(inundation_exposure %>% select(wsd_source_id,
@@ -568,35 +474,6 @@ exp_long %>%
   arrange(desc(abs(correlation))) %>%
   knitr::kable(digits = 3, caption = "Exposure indicator pairs, sorted by |rho|")
 ```
-
-## Sensitivity correlations
-
-```{r}
-sen_cols <- c("storm_surge_sen", "inundation_sen")
-sen_pairs <- coastal_join %>% filter(!is.na(storm_surge_sen), !is.na(inundation_sen))
-sen_rho <- cor(sen_pairs$storm_surge_sen, sen_pairs$inundation_sen,
-              method = "spearman", use = "pairwise.complete.obs")
-
-p <- ggplot(sen_pairs, aes(storm_surge_sen, inundation_sen,
-                           text = paste0(wsd_source_id, "<br>", park_name))) +
-  geom_point(alpha = 0.5, color = SENSITIVITY_COLOR) +
-  theme_minimal(base_size = 11) +
-  labs(title = paste0("Storm surge sensitivity vs. inundation sensitivity (n = ", nrow(sen_pairs),
-                      ", Spearman rho = ", round(sen_rho, 3), ")"),
-       x = "Storm surge sensitivity (norm)", y = "SLR inundation sensitivity: % area inundated (norm)")
-
-plotly::ggplotly(p, tooltip = "text")
-```
-
-Only two present-day coastal sensitivity indicators currently exist: storm
-surge reference-period surge height, and SLR-inundation sensitivity, which is
-the percent of the water supply's 4 km buffer already inundated at the
-reference tide level (`raw_coverage_pct_ref` from `calc_inundation_exposure`,
-the same value the app uses for `sen_inundation_current` / `factor_sen_slr`).
-So this is a single pairwise comparison rather than a matrix. `inundation_sen`
-is a present-day inundated-area fraction; `storm_surge_sen` is a
-distance-and-elevation-weighted surge magnitude. A positive correlation here
-is expected on construction grounds, not necessarily evidence of redundancy.
 
 ## How the combined coastal exposure indicator changes when jackknifed
 
@@ -658,12 +535,15 @@ domain-coverage effect, not a sign storm surge carries more real information.
 
 # Complete coastal component score
 
-The sections above build each coastal indicator's exposure and sensitivity
-scores independently. This section mixes them the way
-`calc_vulnerability_index()` mixes indicators into a factor and factors into a
-component. Within each side (exposure, sensitivity) it takes the Euclidean
-distance across the normalized indicators in `exp_cols` / `sen_cols` above,
-re-normalized 0-1. That is the same pattern production uses for its own
+The sections above build each coastal indicator's scores independently. This
+section mixes them the way `calc_vulnerability_index()` mixes indicators into a
+factor and factors into a component. Within each side (exposure, sensitivity)
+it takes the Euclidean distance across the normalized indicators in
+`exp_cols` / `sen_cols`, re-normalized 0-1. With storm surge sensitivity
+dropped, the sensitivity side is SLR inundation sensitivity alone: the percent
+of the water supply's 4 km buffer already inundated at the reference tide level
+(`raw_coverage_pct_ref` from `calc_inundation_exposure`, the same value the app
+uses for `sen_inundation_current`). That is the same pattern production uses for its own
 multi-indicator factors (`factor_exp_runoff`, `factor_sen_demand`, etc., see
 `src/calc_vulnerability_index.R`). The two factor scores then combine the
 way `EXPOSURE` and `SENSITIVITY` combine into `VULNERABILITY`: a missing side
@@ -677,6 +557,8 @@ what those factors would look like with storm surge and SWI added, per
 Caitlin's `vulnerability_sensitivity_analysis.Rmd` `factor_exp_slr` redesign.
 
 ```{r}
+sen_cols <- "inundation_sen"
+
 coastal_scored <- coastal_join %>%
   rowwise() %>%
   mutate(
@@ -725,21 +607,19 @@ indicator_labels <- c(
   storm_surge_exp = "Storm Surge\n(Exp)",
   swi_exp         = "SWI\n(Exp)",
   inundation_exp  = "SLR Inun.\n(Exp)",
-  storm_surge_sen = "Storm Surge\n(Sen)",
   inundation_sen  = "SLR Inun.\n(Sen)"
 )
 
 make_contribution_plot <- function(wsd_source_id, coastal_component_norm,
                                     storm_surge_exp, swi_exp, inundation_exp,
-                                    storm_surge_sen, inundation_sen, ...) {
+                                    inundation_sen, ...) {
   vals <- c(storm_surge_exp = storm_surge_exp, swi_exp = swi_exp,
-            inundation_exp = inundation_exp, storm_surge_sen = storm_surge_sen,
-            inundation_sen = inundation_sen)
+            inundation_exp = inundation_exp, inundation_sen = inundation_sen)
 
   plot_df <- tibble::tibble(
     indicator = factor(indicator_labels[names(vals)], levels = indicator_labels),
     score     = as.numeric(vals),
-    side      = rep(c("Exposure", "Sensitivity"), c(3, 2))
+    side      = rep(c("Exposure", "Sensitivity"), c(3, 1))
   ) %>%
     filter(!is.na(score))
 

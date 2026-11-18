@@ -227,14 +227,6 @@ golden_cases <- local({
          ),
          needs = "data",
          reads = c(storm_surge_gpkg, coast_csv)),
-    list(id = "calc_storm_surge_sensitivity",
-         fun = "calc_storm_surge_sensitivity",
-         args = function(inputs) list(
-           water_supplies = inputs$ws,
-           storm_surge_stations = golden_data_path(storm_surge_gpkg)
-         ),
-         needs = "data",
-         reads = c(storm_surge_gpkg, coast_csv)),
     list(id = "calc_swi_exposure",
          fun = "calc_swi_exposure",
          args = function(inputs) list(water_supplies = inputs$ws),

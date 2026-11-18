@@ -557,18 +557,6 @@ waterrights_sen <- calc_waterrights_sensitivity(
 ```
 
 
-## Storm Surge
-
-```{r}
-storm_surge_sen <- calc_storm_surge_sensitivity(water_supplies = water_supplies,
-                                                storm_surge_stations = here("data", "rapid", "inputs", "storm_surge","storm_surge_RP10_muis_2023.gpkg"),
-                                                coast_geometry = here("data", "rapid", "inputs", "coast_comp", "coastal_site_geometry.csv"),
-                                                save = TRUE,
-                                                output_dir = here("data", "rapid", "outputs"),
-                                                verbose = TRUE)
-```
-
-
 # Service Reach
 
 Not a scored indicator: describes each water supply's service reach (Wide, Moderate, Focused, Not assessed) from the people it serves and its role at the park, used to filter or add context to the results. Uses the point `water_supplies`, not the buffer, and downloads park visitation, so it needs internet. See `Explore/explore_service_reach.Rmd` for the logic.
