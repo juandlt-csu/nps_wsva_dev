@@ -37,18 +37,21 @@ shoreline are scored, and a supply with no station within 50 km gets `NA`.
 **Hazard maps.** NHC National Storm Surge Risk Maps: the US Atlantic and Gulf
 set (v4, June 2026, Categories 1 to 5) and the Southern California set (v3,
 Categories 1 and 2 only). Both are SLOSH maximum-of-maximums inundation at high
-tide, about 10 m cells, coded as feet of water above ground (99 = behind a levee,
-255 = dry). A supply counts as flooded in a category if the cell under it is
-wet (1 to 20 ft); the 100 m variant also counts any wet cell within 100 m.
+tide, about 10 m cells, coded as feet of water above ground (1 to 20, and
+21 = more than 20 ft; 99 = behind a levee; 255 = dry or not modelled). A supply
+counts as flooded in a category if the cell under it is wet (codes 1 to 21); the
+100 m variant also counts any wet cell within 100 m.
 
 **Where there's no Cat 3 map.** Southern California's maps stop at Category 2,
 so for both Cat 3 options a supply there is exposed if a Cat 2 wet cell is within
 100 m (Cat 2 is a weaker storm, so the buffer gives it some allowance). The
-northern Pacific has no map at all, so it falls back to elevation: a supply at
-or below 10 m (the Low Elevation Coastal Zone) counts as exposed. For Graded,
-Southern California uses its Cat 1 and 2 maps at the point, and a fallback
-supply that passes gets 0.6, the Cat 3 weight. Section 6 checks how well the
-elevation rule reproduces the maps where they exist.
+northern Pacific has no map at all, so it falls back to elevation and distance:
+a supply at or below 5 m **and** within 5 km of the shoreline counts as exposed.
+The distance limit stands in for what the map does elsewhere, stopping where the
+surge runs out. For Graded, Southern California uses its Cat 1 and 2 maps at
+the point, and a fallback supply that passes gets 0.6, the Cat 3 weight.
+Section 6 checks the elevation cut-off against the maps where they exist and
+compares distance limits of 1, 5 and 50 km.
 
 Nothing in the shared data folder is written. The hazard map cutouts and the
 per-supply table are cached locally (see Setup).
@@ -99,6 +102,11 @@ national_box <- c(xmin = -98.060, xmax = -66.885, ymin = 24.492, ymax = 46.396)
 socal_box <- c(xmin = -120.756, xmax = -116.084, ymin = 32.528, ymax = 35.193)
 
 buffer_m <- 100
+
+# Northern Pacific fallback (no hazard map): exposed if at or below this
+# elevation and within this distance of the shoreline
+fallback_elev_m <- 5
+fallback_dist_km <- 5
 ```
 
 # 1. Supplies and the surge change
@@ -115,17 +123,21 @@ supplies <- npswavacore::get_wsd(rapid = TRUE) |>
 ```
 
 ```{r}
+coast_region <- function(lon, lat) {
+  case_when(
+    lon < -115 ~ "Pacific",
+    lat < 31 & (lon < -82 | (lon < -80.9 & lat < 27)) ~ "Gulf",
+    TRUE ~ "Atlantic"
+  )
+}
+
 coords <- st_coordinates(supplies)
 
 supplies <- supplies |>
   mutate(
     lon = coords[, 1],
     lat = coords[, 2],
-    region = case_when(
-      lon < -115 ~ "Pacific",
-      lat < 31 & (lon < -82 | (lon < -80.9 & lat < 27)) ~ "Gulf",
-      TRUE ~ "Atlantic"
-    ),
+    region = coast_region(lon, lat),
     map_set = case_when(
       between(lon, national_box["xmin"], national_box["xmax"]) &
         between(lat, national_box["ymin"], national_box["ymax"]) ~ "National",
@@ -180,7 +192,7 @@ supplies |>
 
 # 2. Which supplies the hazard maps flood
 
-For each supply and category: is the cell under the point wet (1 to 20 ft), is
+For each supply and category: is the cell under the point wet (codes 1 to 21), is
 any cell within `r buffer_m` m wet, and is any levee cell (99) within
 `r buffer_m` m. The national maps are read from cutouts made with the external
 GDAL; the Southern California maps are read directly.
@@ -228,11 +240,11 @@ read_flooding <- function(raster_file, pts, bufs) {
   in_buffer <- terra::extract(r, vect(bufs)) |>
     rename(value = 2) |>
     group_by(ID) |>
-    summarize(wet_buffer = any(between(value, 1, 20), na.rm = TRUE),
+    summarize(wet_buffer = any(between(value, 1, 21), na.rm = TRUE),
               levee_buffer = any(value == 99, na.rm = TRUE))
   tibble(ID = seq_len(nrow(pts)),
          wsd_source_id = pts$wsd_source_id,
-         wet_point = !is.na(at_point) & between(at_point, 1, 20)) |>
+         wet_point = !is.na(at_point) & between(at_point, 1, 21)) |>
     left_join(in_buffer, by = "ID") |>
     mutate(across(c(wet_buffer, levee_buffer), \(x) coalesce(x, FALSE))) |>
     select(-ID)
@@ -345,7 +357,8 @@ weights <- supplies |>
     d = pmax(0, 1 - coast_dist_m / 50000),
     e_as_coded = 1 - pmin(coast_elev_m / 10, 1),
     e = pmin(1, e_as_coded),
-    fallback_exposed = coast_elev_m <= 10,
+    fallback_exposed = coast_elev_m <= fallback_elev_m &
+      coast_dist_m <= fallback_dist_km * 1000,
     w_current = sqrt((d^2 + e_as_coded^2) / 2),
     w_product = d * e,
     # Southern California has no Cat 3 map: Cat 2 within 100 m instead
@@ -531,7 +544,7 @@ scores |>
 # 5. Maps
 
 Left: the current weight. Right: the weakest category that floods each supply
-(grey: not flooded; blue: no map, so the elevation fallback applies). Click a supply
+(grey: not flooded; blue: no map, so the elevation and distance fallback applies). Click a supply
 for details.
 
 ```{r}
@@ -539,8 +552,9 @@ map_data <- supplies |>
   left_join(select(weights, wsd_source_id, w_current, w_cat3, w_graded), by = "wsd_source_id") |>
   mutate(
     flood_class = case_when(
-      map_set == "None" & coast_elev_m <= 10 ~ "No map, <= 10 m",
-      map_set == "None" ~ "No map, > 10 m",
+      map_set == "None" & coast_elev_m <= fallback_elev_m &
+        coast_dist_m <= fallback_dist_km * 1000 ~ "No map, exposed",
+      map_set == "None" ~ "No map, not exposed",
       is.na(min_cat) ~ "Not flooded",
       TRUE ~ paste("Cat", min_cat)
     ),
@@ -553,7 +567,7 @@ map_data <- supplies |>
                    "<br>Location confidence: ", location_confidence)
   )
 
-class_levels <- c(paste("Cat", 1:5), "Not flooded", "No map, <= 10 m", "No map, > 10 m")
+class_levels <- c(paste("Cat", 1:5), "Not flooded", "No map, exposed", "No map, not exposed")
 class_pal <- colorFactor(c("#67000d", "#cb181d", "#fb6a4a", "#fc9272", "#fcbba1",
                            "#bdbdbd", "#08519c", "#9ecae1"),
                          levels = class_levels)
@@ -583,9 +597,10 @@ leafsync::sync(current_map, slosh_map, ncol = 2)
 
 # 6. The fallback where there's no map
 
-The fallback calls a supply exposed at or below 10 m. Where the national map
-exists, this checks how well an elevation cut-off reproduces the Cat 3 extent,
-for a range of cut-offs.
+The northern Pacific fallback calls a supply exposed at or below
+`r fallback_elev_m` m and within `r fallback_dist_km` km of the shoreline. First
+the elevation part: where the national map exists, how well does an elevation
+cut-off alone reproduce the Cat 3 extent?
 
 ```{r}
 cutoffs <- tibble(cutoff_m = c(1, 2, 3, 4, 5, 6, 8, 10, 15, 20))
@@ -628,11 +643,66 @@ supplies |>
   filter(map_set == "None") |>
   group_by(park_unit) |>
   summarize(supplies = n(),
-            `<= 10 m` = sum(coast_elev_m <= 10),
+            `<= 5 m` = sum(coast_elev_m <= fallback_elev_m),
+            `<= 5 m and <= 5 km` = sum(coast_elev_m <= fallback_elev_m &
+                                         coast_dist_m <= fallback_dist_km * 1000),
             `Median elevation (m)` = median(coast_elev_m),
             `Median baseline surge (m)` = median(baseline_m)) |>
   arrange(desc(supplies)) |>
   kable(digits = 2)
+```
+
+## Distance limit: 1, 5 or 50 km
+
+An elevation cut on its own would count a low supply 40 km inland the same as
+one on the beach. The distance limit stops that. 50 km is the same as no limit,
+since every supply here is already within 50 km of the shoreline. All three
+limits use the `r fallback_elev_m` m elevation cut.
+
+The northern Pacific supplies at or below 10 m, and which limits count them:
+
+```{r}
+distance_limits_km <- c(1, 5, 50)
+
+no_map <- supplies |>
+  st_drop_geometry() |>
+  filter(map_set == "None")
+
+no_map |>
+  filter(coast_elev_m <= 10) |>
+  transmute(park_unit, wsd_source_id,
+            `elevation (m)` = coast_elev_m,
+            `distance to shore (km)` = coast_dist_m / 1000,
+            `<= 5 m, 1 km` = coast_elev_m <= fallback_elev_m & coast_dist_m <= 1000,
+            `<= 5 m, 5 km` = coast_elev_m <= fallback_elev_m & coast_dist_m <= 5000,
+            `<= 5 m, 50 km` = coast_elev_m <= fallback_elev_m & coast_dist_m <= 50000) |>
+  arrange(`elevation (m)`) |>
+  kable(digits = 2)
+```
+
+The same rule tried on the national map, against the Cat 3 extent. The Atlantic
+and Gulf aren't a good guide to distance in the Pacific (Cat 3 reaches 10 to
+25 km inland across the flat Florida wetlands, where the Pacific coast is
+steep), so this shows what each limit does to a rule, not which limit fits the
+Pacific.
+
+```{r}
+tibble(limit_km = distance_limits_km) |>
+  mutate(
+    `Northern Pacific exposed` = map_int(limit_km, \(k)
+      sum(no_map$coast_elev_m <= fallback_elev_m & no_map$coast_dist_m <= k * 1000)),
+    `National: agree with Cat 3` = map_dbl(limit_km, \(k) with(national_supplies,
+      mean((coast_elev_m <= fallback_elev_m & coast_dist_m <= k * 1000) ==
+             (cat3 == "Flooded at Cat 3")))),
+    `National: flooded, missed` = map_int(limit_km, \(k) with(national_supplies,
+      sum(!(coast_elev_m <= fallback_elev_m & coast_dist_m <= k * 1000) &
+            cat3 == "Flooded at Cat 3"))),
+    `National: dry, caught` = map_int(limit_km, \(k) with(national_supplies,
+      sum(coast_elev_m <= fallback_elev_m & coast_dist_m <= k * 1000 &
+            cat3 != "Flooded at Cat 3")))
+  ) |>
+  kable(digits = 2, caption = paste0("Fallback (<= ", fallback_elev_m,
+                                     " m) with three distance limits"))
 ```
 
 # 7. Station matching
@@ -663,6 +733,323 @@ supplies |>
   kable(digits = 1, caption = "Supplies more than 25 km from their station")
 ```
 
+# 8. Checks from the literature review
+
+A literature review of the choices here suggested five quick tests. All of them
+use the recommended rule: Cat 3 at the point on the national map, Cat 2 within
+100 m in Southern California, and at or below `r fallback_elev_m` m and within
+`r fallback_dist_km` km elsewhere.
+
+## Model agreement
+
+The median says nothing about whether the models agree. IPCC AR6 calls a change
+robust when at least 80% of models agree on its sign (and enough of them exceed
+natural variability, which isn't tested here). With 4 models, 80% means all 4.
+
+```{r}
+model_change <- st_read(here("data", "rapid", "inputs", "storm_surge",
+                             "storm_surge_RP10_muis_2023.gpkg"), quiet = TRUE) |>
+  st_drop_geometry() |>
+  filter(station_idx %in% supplies$station_idx[!is.na(supplies$change_m)]) |>
+  transmute(station_idx, lon, lat, model,
+            change_m = as.numeric(future_mean) - as.numeric(reference_mean))
+
+station_agreement <- model_change |>
+  group_by(station_idx, lon, lat) |>
+  summarize(
+    models_up = sum(change_m > 0),
+    models_down = sum(change_m < 0),
+    median_4 = median(change_m),
+    # The two HadGEM3 runs share an atmosphere model: average them, then take
+    # the median of the 3 models
+    median_3 = median(c(change_m[model == "CMCC-CM2-VHR4"],
+                        change_m[model == "EC-Earth3P-HR"],
+                        mean(change_m[str_starts(model, "HadGEM3")]))),
+    .groups = "drop"
+  ) |>
+  mutate(
+    agreement = case_when(models_up == 4 ~ "All 4 increase",
+                          models_down == 4 ~ "All 4 decrease",
+                          TRUE ~ "Models disagree"),
+    region = coast_region(lon, lat)
+  )
+
+# Same median as section 1
+stopifnot(isTRUE(all.equal(
+  station_agreement$median_4,
+  stations$change_m[match(station_agreement$station_idx, stations$station_idx)]
+)))
+
+station_agreement |>
+  count(region, `Models increasing` = models_up) |>
+  pivot_wider(names_from = region, values_from = n, values_fill = 0) |>
+  kable(caption = paste(nrow(station_agreement),
+                        "stations matched to a coastal supply within 50 km"))
+```
+
+For the exposed supplies, by the agreement at their station:
+
+```{r}
+exposed <- weights |>
+  filter(w_cat3 == 1, !is.na(change_m)) |>
+  left_join(select(station_agreement, station_idx, models_up, agreement, median_3),
+            by = "station_idx") |>
+  mutate(top10 = percent_rank(change_m) >= 0.9)
+
+exposed |>
+  count(region, agreement) |>
+  pivot_wider(names_from = agreement, values_from = n, values_fill = 0) |>
+  kable(caption = paste(nrow(exposed), "exposed supplies with a station"))
+
+exposed |>
+  group_by(`Top 10% by median change` = if_else(top10, "Top 10%", "Rest")) |>
+  count(agreement) |>
+  pivot_wider(names_from = agreement, values_from = n, values_fill = 0) |>
+  kable()
+```
+
+## Averaging the two HadGEM3 runs first
+
+HadGEM3-GC31-HM and HadGEM3-GC31-HM-SST share an atmosphere model, so the median
+of 4 gives HadGEM3 half the votes. IPCC good practice is to average related runs
+first. Here the two HadGEM3 runs are averaged and the median of 3 models is
+taken.
+
+```{r}
+compare_medians <- function(df) {
+  summarize(df,
+            stations = n(),
+            `Rank correlation` = cor(median_4, median_3, method = "spearman"),
+            `Median difference (cm)` = median(abs(median_3 - median_4)) * 100,
+            `Largest difference (cm)` = max(abs(median_3 - median_4)) * 100,
+            `Sign changes` = sum(sign(median_3) != sign(median_4)))
+}
+
+bind_rows(
+  station_agreement |> group_by(region) |> compare_medians(),
+  station_agreement |> compare_medians() |> mutate(region = "All")
+) |>
+  kable(digits = 2, caption = "Stations: median of 4 vs. HadGEM3-averaged median of 3")
+
+station_agreement |>
+  ggplot(aes(median_4 * 100, median_3 * 100, colour = region)) +
+  geom_abline(linetype = "dashed") +
+  geom_point(alpha = 0.7) +
+  labs(x = "Median of 4 (cm)", y = "HadGEM3 averaged, median of 3 (cm)", colour = NULL) +
+  coord_equal() +
+  theme_bw()
+
+exposed |>
+  mutate(top10_3 = percent_rank(median_3) >= 0.9) |>
+  summarize(`Exposed supplies` = n(),
+            `Rank correlation` = cor(change_m, median_3, method = "spearman"),
+            `Top 10% (median of 4)` = sum(top10),
+            `Also top 10% with HadGEM3 averaged` = sum(top10 & top10_3)) |>
+  kable(digits = 2, caption = "Exposed supplies")
+```
+
+## What to do with decreases
+
+Min-max scaling puts the largest decrease at 0, so a few centimetres of decrease,
+mostly where the models disagree, set the bottom of the scale. Two alternatives:
+floor decreases at 0 ("no projected worsening"), or set every change where the
+models disagree to 0 and keep only changes all 4 agree on.
+
+```{r}
+decrease_rules <- exposed |>
+  mutate(`As is` = change_m,
+         `Floor at 0` = pmax(change_m, 0),
+         `Disagreement to 0` = if_else(agreement == "Models disagree", 0, change_m)) |>
+  pivot_longer(c(`As is`, `Floor at 0`, `Disagreement to 0`),
+               names_to = "rule", values_to = "score") |>
+  mutate(rule = fct_inorder(rule)) |>
+  group_by(rule) |>
+  mutate(top10_rule = percent_rank(score) >= 0.9) |>
+  ungroup()
+
+decrease_rules |>
+  group_by(rule) |>
+  summarize(`Supplies changed` = sum(score != change_m),
+            `At 0` = sum(score == 0),
+            `Below 0` = sum(score < 0),
+            `No change scales to` = -min(score) / diff(range(score)),
+            `Rank correlation with as is` = cor(score, change_m, method = "spearman"),
+            `Top 10%` = sum(top10_rule),
+            `Also top 10% as is` = sum(top10_rule & top10)) |>
+  kable(digits = 3, caption = "Exposed supplies under each rule")
+```
+
+## Areas the SLOSH model doesn't cover
+
+The rasters code dry and not modelled the same way (255), so a supply outside
+every SLOSH basin reads as dry. NHC says flooding can extend beyond the model
+grids. To find such supplies: take national-map supplies at or below 10 m that
+are dry within `r buffer_m` m in every category, and look for any wet or levee
+cell in the Cat 5 map within about 3 km. Cat 5 floods the shoreline almost
+everywhere the model runs, so a supply near the shore with no wet cell around it
+is most likely outside the model.
+
+```{r}
+wide_half_deg <- 0.03  # about 3 km
+
+dry_low <- weights |>
+  filter(map_set == "National", is.na(min_cat_buffer), coast_elev_m <= 10)
+
+wide_dir <- file.path(cache_dir, "crops_wide")
+dir.create(wide_dir, recursive = TRUE, showWarnings = FALSE)
+
+dry_low$modelled_cells <- map_int(seq_len(nrow(dry_low)), \(i) {
+  p <- dry_low[i, ]
+  file <- file.path(wide_dir, paste0("cat5_", p$wsd_source_id, ".tif"))
+  if (!file.exists(file)) {
+    if (!file.exists(file.path(gdal_bin, "gdal_translate"))) {
+      stop("No GDAL at ", gdal_bin, ". Set WAVA_GDAL_BIN to a GDAL build that reads LERC.")
+    }
+    run_gdal("gdal_translate", c("-q", "-projwin",
+                                 p$lon - wide_half_deg, p$lat + wide_half_deg,
+                                 p$lon + wide_half_deg, p$lat - wide_half_deg,
+                                 "-co", "COMPRESS=DEFLATE",
+                                 shQuote(national_tifs[5]), shQuote(file)))
+  }
+  r <- rast(file)
+  levels(r) <- NULL
+  v <- values(r, mat = FALSE)
+  sum(between(v, 1, 21) | v == 99, na.rm = TRUE)
+})
+
+dry_low |>
+  transmute(park_unit, wsd_source_id,
+            `elevation (m)` = coast_elev_m,
+            `distance to shore (km)` = coast_dist_m / 1000,
+            `wet or levee cells within ~3 km (Cat 5)` = modelled_cells,
+            `fallback would expose` = fallback_exposed,
+            `station within 50 km` = !is.na(change_m)) |>
+  arrange(`wet or levee cells within ~3 km (Cat 5)`, `elevation (m)`) |>
+  kable(digits = 2, caption = paste(nrow(dry_low),
+                                    "national-map supplies at or below 10 m, dry in every category"))
+```
+
+```{r}
+unmodelled <- dry_low |> filter(modelled_cells == 0)
+
+tibble(
+  `Likely outside the model` = nrow(unmodelled),
+  `Exposed by the fallback` = sum(unmodelled$fallback_exposed),
+  `... and with a station within 50 km (newly scored)` =
+    sum(unmodelled$fallback_exposed & !is.na(unmodelled$change_m)),
+  Parks = paste(sort(unique(unmodelled$park_unit)), collapse = ", ")
+) |>
+  kable()
+```
+
+## Rank scaling, and the coastal factor
+
+Scaling only matters once the indicator is combined, so this test runs the
+coastal impacts factor as the app does: min-max each of SLR inundation,
+saltwater intrusion and storm surge, then the Euclidean distance with
+`na.rm = TRUE`, then min-max again. SLR inundation and saltwater intrusion come
+from the app's `final_indicators.csv`. Note what `na.rm = TRUE` does: a supply
+with no surge value adds 0 to the sum, the same as the lowest-scoring exposed
+supply.
+
+Versions of the storm surge term:
+
+- **App now:** the current indicator in `final_indicators.csv`.
+- **New, min-max:** the recommended rule, scaled as the app scales it.
+- **New, floor at 0:** as above with decreases set to 0.
+- **New, rank:** the recommended rule, scaled by rank (0 for the lowest, 1 for
+  the highest) instead of min-max, as the OECD/JRC Handbook suggests for a
+  robustness check.
+
+```{r}
+# Copied from nps_wsva_app/calc_vulnerability_index.R
+minmax_norm <- function(x) {
+  if (all(is.na(x))) return(rep(NA_real_, length(x)))
+  rng <- range(x, na.rm = TRUE)
+  if (rng[2] == rng[1]) return(ifelse(is.na(x), NA_real_, 0))
+  (x - rng[1]) / (rng[2] - rng[1])
+}
+
+euclid_factor <- function(...) {
+  mat <- cbind(...)
+  all_na <- rowSums(!is.na(mat)) == 0
+  out <- sqrt(rowSums(mat^2, na.rm = TRUE))
+  out[all_na] <- NA_real_
+  minmax_norm(out)
+}
+
+rank_norm <- function(x) {
+  (rank(x, na.last = "keep", ties.method = "average") - 1) / (sum(!is.na(x)) - 1)
+}
+
+coastal <- read_csv(here("..", "nps_wsva_app", "app_data", "final_indicators.csv"),
+                    show_col_types = FALSE) |>
+  select(wsd_source_id, exp_inundation_slr, exp_swi, exp_storm_surge) |>
+  left_join(weights |> transmute(wsd_source_id, region,
+                                 new_surge = if_else(w_cat3 == 1, change_m, NA_real_)),
+            by = "wsd_source_id") |>
+  mutate(slr = minmax_norm(exp_inundation_slr),
+         swi = minmax_norm(exp_swi),
+         `App now` = minmax_norm(exp_storm_surge),
+         `New, min-max` = minmax_norm(new_surge),
+         `New, floor at 0` = minmax_norm(pmax(new_surge, 0)),
+         `New, rank` = rank_norm(new_surge))
+
+surge_versions <- c("App now", "New, min-max", "New, floor at 0", "New, rank")
+
+factor_long <- coastal |>
+  pivot_longer(all_of(surge_versions), names_to = "version", values_to = "surge") |>
+  mutate(version = factor(version, surge_versions)) |>
+  group_by(version) |>
+  mutate(factor = euclid_factor(slr, swi, surge),
+         top25 = factor >= quantile(factor, 0.75, na.rm = TRUE),
+         surge_largest = !is.na(surge) &
+           surge >= coalesce(pmax(slr, swi, na.rm = TRUE), 0)) |>
+  ungroup()
+
+app_now <- factor_long |>
+  filter(version == "App now") |>
+  select(wsd_source_id, factor_now = factor, top25_now = top25)
+
+factor_long |>
+  left_join(app_now, by = "wsd_source_id") |>
+  group_by(version) |>
+  summarize(
+    `Supplies with a coastal factor` = sum(!is.na(factor)),
+    `Surge term present` = sum(!is.na(surge)),
+    `Top 25%` = sum(top25, na.rm = TRUE),
+    `Top 25% where surge is the largest term` = sum(top25 & surge_largest, na.rm = TRUE),
+    `Also top 25% in App now` = sum(top25 & top25_now, na.rm = TRUE),
+    `Rank correlation with App now` = cor(factor, factor_now, method = "spearman",
+                                          use = "complete.obs")
+  ) |>
+  kable(digits = 2, caption = "Coastal impacts factor under each storm surge version")
+```
+
+Where the exposed supplies with a decrease sit relative to the unexposed ones,
+whose surge term counts as 0:
+
+```{r}
+factor_long |>
+  filter(version != "App now", !is.na(factor), !is.na(new_surge) | !is.na(slr) | !is.na(swi)) |>
+  mutate(group = case_when(is.na(new_surge) ~ "Not exposed (surge adds 0)",
+                           new_surge < 0 ~ "Exposed, decrease",
+                           TRUE ~ "Exposed, increase or none")) |>
+  group_by(version, group) |>
+  summarize(supplies = n(),
+            `Median surge term` = median(coalesce(surge, 0)),
+            `Median factor` = median(factor), .groups = "drop") |>
+  kable(digits = 3)
+
+factor_long |>
+  filter(version %in% c("New, min-max", "New, rank"), !is.na(surge)) |>
+  ggplot(aes(surge)) +
+  geom_histogram(binwidth = 0.05, boundary = 0) +
+  facet_wrap(~ version) +
+  labs(x = "Scaled storm surge term (exposed supplies)", y = "Supplies") +
+  theme_bw()
+```
+
 # Write-up
 
 **The current weight barely separates exposed supplies from unexposed ones.** Of
@@ -680,7 +1067,7 @@ shoreline are flooded, mostly in BICY and EVER, where low wetland runs far
 inland. The distance term in the current weight points the wrong way there and
 adds little elsewhere.
 
-**Among exposed supplies, the weight hardly changes the order.** Over the 116
+**Among exposed supplies, the weight hardly changes the order.** Over the 114
 supplies every option scores, every pair of options has a rank correlation of
 0.94 or more, because the ordering comes from the station's change. The real
 choice is which supplies get scored, not how to weight the ones that do.
@@ -691,24 +1078,34 @@ choice is which supplies get scored, not how to weight the ones that do.
 single them out (most supplies are "Low" either way), so the buffer mostly
 mislabels bluffs and dunes. The point test is also what the protocol does.
 
-**Cat 3 rather than Graded.** Graded adds 21 supplies flooded only by Cat 4 or 5
+**Cat 3 rather than Graded.** Graded adds 23 supplies flooded only by Cat 4 or 5
 and down-weights Cat 2 and 3 against Cat 1. That brings the present-day severity
 of the hazard back into the score, which is the reason sensitivity was dropped,
 and the 1 / 0.8 / 0.6 / 0.4 / 0.2 steps are arbitrary. Its rank correlation with
-Cat 3 is 0.96, so it doesn't buy much for that cost.
+Cat 3 is 0.95, so it doesn't buy much for that cost.
 
-**Unexposed supplies should be `NA`, not 0.** With 0, the 228 unexposed supplies
-would all sit at "no change" (0.13 after scaling), above the 27 exposed supplies
+**Unexposed supplies should be `NA`, not 0.** With 0, the 230 unexposed supplies
+would all sit at "no change" (0.13 after scaling), above the 26 exposed supplies
 where surge decreases. `NA` matches the protocol, where unexposed assets don't go
-on. How `NA` flows into the coastal factor and the index still needs checking in
-`calc_vulnerability_index.R`.
+on. In the app's coastal factor (`euclid_factor()` in `calc_vulnerability_index.R`)
+an `NA` adds 0 to the sum, so an unexposed supply's surge term sits with the
+lowest exposed one. That ordering doesn't show in the factor (section 8): exposed
+supplies are low-lying, so their SLR and saltwater terms put them far above the
+unexposed ones whatever their surge term (median factor 0.46 for exposed
+supplies with a decrease, 0.01 for unexposed ones).
 
-**The fallback should be lower than 10 m.** On the national map, an elevation
-cut of 5 or 6 m reproduces Cat 3 best (90% agreement; 6 m misses 1 flooded
-supply and flags 32 dry ones), while 10 m flags 56 dry ones. Pacific surge is
-smaller than an Atlantic Category 3 hurricane, so even 5 m is generous there.
-In practice it affects few supplies: of the northern Pacific supplies, only 4
-are at 10 m or below (PORE 4.7 and 9.5 m, REDW 4.6 and 5.8 m). Southern
+**The northern Pacific fallback: 5 m and 5 km.** On the national map, an
+elevation cut of 5 or 6 m reproduces Cat 3 best (90% agreement; 6 m misses 1
+flooded supply and flags 32 dry ones), while 10 m flags 56 dry ones. Pacific
+surge is smaller than an Atlantic Category 3 hurricane, so even 5 m is generous
+there. The distance limit keeps a low supply far inland from counting, which the
+map would handle elsewhere; 5 km is a generous allowance for a steep coast. With
+today's supplies the limit doesn't change anything: only two northern Pacific
+supplies are at or below 5 m (PORE_WS_005_01 at 4.7 m, 10 m from the shore;
+REDW_WS_010_01 at 4.6 m, 0.8 km), and 1, 5 and 50 km all count both. On the
+national map a distance limit lowers the agreement with Cat 3 (90% with 50 km,
+86% with 5 km, 83% with 1 km), because Cat 3 floods far inland across flat
+Florida wetlands, so that map can't be used to set the Pacific limit. Southern
 California uses its Cat 2 map with a 100 m buffer instead. That flags only
 CHIS_WS_004_01 (2.6 m, 3 m from the shore, just outside the wet cells at the
 point), the same supply either elevation cut picks.
@@ -719,26 +1116,67 @@ Columbia parks), and the map floods none of them. Two EVER supplies are inside
 the Cat 3 extent but 55 km from a station, so they stay `NA`; BICY and EVER
 supplies are often 25 to 50 km from the Gulf station they get.
 
-**Caveat: dry and not modelled look the same.** The rasters code both as 255.
-DRTO's three supplies sit at 0.4 to 2.5 m and read dry in every category, most
-likely because Dry Tortugas is outside the SLOSH model areas. It also has no
-station within 50 km, so it is `NA` either way, but there may be other gaps
-like it.
+**Dry and not modelled look the same.** The rasters code both as 255. Seven
+national-map supplies have no wet or levee cell within about 3 km even at Cat 5
+(the whole window is 255), so they are most likely outside the SLOSH model areas:
+DRTO's three, ACAD_WS_028_01, BICY_WS_006_01 (30 km inland) and the two
+CACO_WS_041 supplies. Sending them to the elevation and distance fallback instead
+of reading them as dry exposes four (DRTO's three and ACAD_WS_028_01, at 0.4 m and
+6 m from the shore). DRTO has no station within 50 km, so only ACAD_WS_028_01 is
+newly scored.
+
+**Correction: code 21.** The national rasters code more than 20 ft of water as
+21. An earlier version counted only 1 to 20 as wet. That changed only Cat 4 and 5
+(33 supply-category pairs at the point, 17 within 100 m), so no Cat 1 to 3 result
+moved; Graded's Cat 4 and 5 count went from 21 to 23.
+
+**Checks from the literature review (section 8).**
+
+- *Model agreement.* Of the 84 stations matched to a coastal supply, all 4 models
+  increase at 3 (all Atlantic) and all 4 decrease at none. Of the 115 exposed
+  supplies, 7 have all 4 models increasing; the other 108 have models that
+  disagree on the sign, including the top 5. By the AR6 sign test, almost none of
+  the indicator is a robust change.
+- *Averaging the two HadGEM3 runs.* Against the median of 4, the median of 3
+  (HadGEM3 averaged) has a rank correlation of 0.87 across stations (0.63 in the
+  Gulf, 9 stations) and 0.83 across exposed supplies, with a median difference of
+  0.6 cm. The top 5 exposed supplies are the same. It changes the sign at 11
+  stations, 7 of them in the Pacific, where the changes are close to 0.
+- *Decreases.* Flooring at 0 changes the 26 exposed supplies with a decrease and
+  nothing else (rank correlation 0.996, same top 5). Setting every change where
+  the models disagree to 0 would zero 108 of 115 supplies, which leaves no
+  indicator, so agreement can only be shown beside the score, not used as a
+  filter.
+- *Rank vs. min-max scaling, in the coastal factor.* With min-max, the new surge
+  term is the largest of the three coastal terms for only 1 of the 109 supplies in
+  the factor's top 25% (8 with the app's current indicator). With rank scaling it
+  is the largest for 24. Min-max leaves the surge term small because the largest
+  change (0.165 m) is far above the rest; rank scaling would spread a change of
+  about 1 cm, which the models don't agree on, across the whole 0 to 1 range.
+  Either new version keeps about 95% of the factor's top 25% under min-max (103
+  or 104 of 109) and 86 of 109 under rank.
 
 **My recommendation:** decide exposure yes or no, then score exposed supplies
 with the full change. A supply is exposed if its point is inside the Cat 3 extent
 on the national map. The map already accounts for ground elevation, since SLOSH
 floods a terrain model. In Southern California, which has no Cat 3 map, it is
 exposed if a Cat 2 wet cell is within 100 m. In the rest of the Pacific, which
-has no map, it is exposed if its own elevation is at or below 5 m.
+has no map, it is exposed if its own elevation is at or below 5 m and it is within
+5 km of the shoreline.
 Unexposed supplies get `NA`. Exposed supplies get the median-of-4 change in
 metres, with no distance or elevation weight multiplied on top. Elevation still
 decides exposure; what goes is the sliding 0 to 10 m and 0 to 50 km scales. It
 is the protocol's exposure test with Muis supplying the change.
 
+From the section 8 checks: a supply on the national map where even Cat 5 has no
+data nearby goes to the fallback, not to dry. Decreases are floored at 0 (no
+projected worsening). The number of models increasing is published beside the
+score, not used to filter it. Scaling stays min-max, as in the app.
+
 One limit of the fallback: SLOSH only floods ground the water can reach, while an
-elevation cut also catches low ground behind higher ground. For the few Pacific
-supplies it affects, a check against a map would settle it.
+elevation and distance cut also catches low ground behind higher ground near
+the shore. For the two Pacific supplies it affects, a check against a map would
+settle it.
 
 What we give up: a hard edge at the extent boundary instead of a gradient; a
 different test in the Pacific than elsewhere (three rules in all); and a dependence on the NHC map
