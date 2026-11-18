@@ -322,6 +322,20 @@ process_storm_surge_data(data_dir = here("data", "all", "coast_comp_data", "stor
                          output_dir = here("data", "rapid", "inputs", "storm_surge"))
 ```
 
+The national NHC SLOSH storm surge maps are LERC-compressed, which the GDAL inside
+`terra` and `sf` can't read. This rewrites the Cat 3 and Cat 5 maps with DEFLATE,
+using an external GDAL that reads LERC (e.g. the conda-forge build; set
+`WAVA_GDAL_BIN` to its `bin` folder). Only needed once per NHC map version.
+See `src/process_slosh_data.R`.
+
+```{r}
+process_slosh_data(slosh_dir = here("data", "all", "coast_comp_data",
+                                    "NHC National Storm Surge Risk Maps",
+                                    "US_SLOSH_MOM_Inundation_v4_20260617"),
+                   categories = c(3, 5),
+                   output_dir = here("data", "rapid", "inputs", "storm_surge", "slosh"))
+```
+
 # Process Groundwater Depth Data
 
 Extracts modeled water table depth at each water supply point from the CONUS-wide 
